@@ -3,7 +3,7 @@ import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js';
 // The air itself: ground haze that takes the colour of the sky behind it, sunbeams cut by the real shadow map,
 // projector beams and a golden glow round the stupa at night. Beams are marched at quarter size and smoothed with the depth buffer.
 export const AIR={tD:{value:null},uNF:{value:new THREE.Vector2()},uP:{value:new THREE.Vector2()},uCam:{value:new THREE.Matrix4()},uSun:{value:new THREE.Vector3(0,1,0)},uLd:{value:new THREE.Vector3(0,1,0)},
-  uNight:{value:0},uSunC:{value:new THREE.Vector3()},tS:{value:null},uSM:{value:new THREE.Matrix4()},uLamp:{value:Array.from({length:4},()=>new THREE.Vector4())},uT:{value:0},uBeam:{value:1},uHaze:{value:.3}};
+  uNight:{value:0},uSunC:{value:new THREE.Vector3()},tS:{value:null},uSM:{value:new THREE.Matrix4()},uLamp:{value:Array.from({length:4},()=>new THREE.Vector4())},uT:{value:0},uBeam:{value:1},uHaze:{value:.04}};
 export const airPars=`uniform mat4 uCam;uniform vec3 uSun,uLd,uSunC;uniform float uNight,uT,uBeam,uHaze;
 vec3 ray(vec2 u){return mat3(uCam)*vec3((u*2.-1.)*uP,-1.);}`;
 // colour of the sky at the horizon in this direction (same numbers as the sky dome) and how much haze lies on the way
@@ -28,7 +28,7 @@ void main(){vec3 r=ray(vUv),o=uCam[3].xyz;float z=dz(vUv),L=length(r);vec3 d=r/L
    if(t1>t0){float dt=(t1-t0)/float(${steps}),e=0.;for(int i=0;i<${steps};i++){vec3 p=o+d*(t0+dt*(float(i)+j));float q=length(p.xz),y=p.y;if(y<0.)continue;
      float k=clamp((y-3.)/62.,0.,1.),n=16./6.28318,an=(fract(atan(p.z,p.x)*n)-.5)/n*max(q,1.),ln=length(vec2(an,(q-mix(51.,7.,k))*.82)),w=1.1+k*5.5;
      e+=(exp(-ln*ln/(w*w))*2.6/w*step(3.,y)*(1.-k*.7)*smoothstep(84.,50.,y)*1.5+.10*exp(-max(0.,q-girth(y))/9.)*smoothstep(118.,60.,y))*dt;}
-    c+=vec3(1.,.74,.40)*e*.0009*uNight;}}
+    c+=vec3(1.,.74,.40)*e*.0003*uNight;}}
   for(int i=0;i<4;i++){vec4 l=uLamp[i];if(l.w<=0.)continue;vec3 v=l.xyz-o;float b=dot(v,d),h=sqrt(max(.02,dot(v,v)-b*b));c+=vec3(1.,.66,.30)*l.w*(atan((s-b)/h)-atan(-b/h))/h*.00040*uNight;}}
  gl_FragColor=vec4(min(c,vec3(4.)),1.);}`}));}
   setSize(w,h){this.rt.setSize(Math.max(1,w>>2),Math.max(1,h>>2));}

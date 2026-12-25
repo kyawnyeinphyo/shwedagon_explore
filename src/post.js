@@ -18,7 +18,7 @@ void main(){vec3 p=pos(vUv);if(p.z<-140.){gl_FragColor=vec4(1.);return;}
     this.b=new FullScreenQuad(new THREE.ShaderMaterial({uniforms:{...U,tC:{value:null},tA:{value:this.rt.texture},tB:{value:this.beams.rt.texture}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:lin.replace('uniform mat4 uPI;','')+airPars+hazeGLSL+`uniform vec2 uPx;uniform sampler2D tC,tA,tB;
 void main(){vec4 c=texture2D(tC,vUv);float z=dz(vUv),s=0.,w=0.;for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 u=vUv+(vec2(x,y)+.5)*uPx;float k=1./(.02+abs(dz(u)-z)/z*6.);s+=texture2D(tA,u).r*k;w+=k;}
  float a=s/w;float L=dot(c.rgb,vec3(.3,.6,.1));a=mix(a,1.,smoothstep(.9,2.5,L)*.8);a=mix(a,1.,smoothstep(90.,140.,z));c.rgb*=mix(vec3(1.),mix(vec3(.10,.075,.06),vec3(1.),a),.92);
- vec3 r=ray(vUv),o=uCam[3].xyz;float rl=length(r);vec3 d=r/rl,h=hazeCol(d);if(z<1500.){float T=hazeT(o,d,z*rl);c.rgb=mix(h,c.rgb,T);}else c.rgb=mix(c.rgb,h,(1.-uNight*.5)*.55*exp(-max(0.,d.y)*13.));
+ vec3 r=ray(vUv),o=uCam[3].xyz;float rl=length(r);vec3 d=r/rl,h=hazeCol(d);if(z<1500.){float T=hazeT(o,d,z*rl);c.rgb=mix(h,c.rgb,T);}else c.rgb=mix(c.rgb,h,(1.-uNight*.5)*.25*exp(-max(0.,d.y)*13.));
  vec3 b=vec3(0.);w=0.;for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 u=vUv+(vec2(x,y)+.5)*uPx*2.;float k=1./(.03+abs(dz(u)-z)/z*3.);b+=texture2D(tB,u).rgb*k;w+=k;}c.rgb+=b/w;gl_FragColor=c;}`}));}
   setSize(w,h){this.rt.setSize(Math.max(1,w>>1),Math.max(1,h>>1));this.U.uPx.value.set(2/w,2/h);this.beams.setSize(w,h);}
   render(R,wb,rb){const c=this.cam,t=Math.tan(c.fov*Math.PI/360);this.U.tD.value=rb.depthTexture;this.U.uNF.value.set(c.near,c.far);this.U.uP.value.set(t*c.aspect,t);
