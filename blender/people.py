@@ -231,6 +231,7 @@ def person(kind,ratio=1.):
         aw=[vw(i,'a') for i in range(len(X))] if la is not None else [0.]*len(X);lw=[vw(i,'l') for i in range(len(X))] if la is not None else [0.]*len(X)
         for p in m2.polygons:
             ids=list(p.vertices);mx=X[ids].mean(0);lb=0
+            if la is not None and sit and max(aw[i] for i in ids)>.02: lb=3 if mx[0]>0 else 4      # arms leave the chest when the figure bows
             if la is not None and not pray: lb=(1 if mx[0]>0 else 2) if max(lw[i] for i in ids)>.5 else (3 if mx[0]>0 else 4) if reg!='tex' or mx[2]<1.40 else 0
             G.f.append([i+i0 for i in ids]);G.m.append('person');G.uv+=[((RG[reg]+(.45*aw[i] if lb>2 else 0))/16,lb/4) for i in ids];G.uv2+=[tuple(ul[k].uv) for k in p.loop_indices] if ul else [(0.,0.)]*len(ids)
         bpy.data.objects.remove(o)
@@ -239,15 +240,22 @@ def person(kind,ratio=1.):
         if low and o.get('hi'): continue
         n=len(F);tg=dict(tex=1100 if not monk else 1500,eye2=48,hair2=420,hair=120,flower=60).get(reg,1050 if reg in('lon','lonw') or n>7000 else 900) if low else dict(tex=14000,lon=11000,lonw=11000,robe=13000).get(reg,13000);put(v,F,reg,la,uv,min(1,o.get('dec',1)*(1 if not low else .5) if 'dec' in o and not low else tg/(2*n)),o.get('rim',0))
     k=.08 if low else .6
-    if sit:                                                       # folded legs under the longyi, one bare foot showing
+    if sit:                                                       # kneeling back on the heels: thighs forward, shins under them, soles up behind
         def fl(p):
-            g=p[...,2];d=el(p,(0,.03,.140),(.170,.140,.130))
-            for a,b,r0,r1 in(((.085,.02,.13),(.150,-.37,.100),.092,.070),((-.085,.02,.13),(-.095,-.39,.100),.092,.070),((.150,-.37,.085),(.285,-.03,.060),.068,.048),((-.095,-.39,.085),(.130,-.13,.055),.066,.050)): d=sm(d,cap(p,a,b,r0,r1),.055)
-            d=sm(d,el(p,(0,.012,.265),(.135 if w else .145,.105 if w else .112,.085)),.03);d=sm(d,el(p,(.03,-.15,.03),(.27,.26,.045)),.05);d=d+.034*np.clip((g-.185)/.05,0,1)+.0045*np.sin(p[...,0]*58+p[...,1]*22)*np.clip(.24-g,0,.2)*5+.003*np.sin(p[...,1]*75-p[...,0]*30);return np.maximum(d,.004-g)
-        v,F=nets(fl,(-.36,-.52,-.012),(.40,.26,.36),.0125);put(v-Z,F,lo,None,[(.5,.5)]*sum(map(len,F)),k)
-        vf,Ff,uf=P[-1]                                            # real feet, soles up, tucked to the side
-        for x,y,g in((.285,.050,.052),(.205,.115,.050)):
-            t=np.array((.50,.85,-.10));t/=np.linalg.norm(t);up=np.array((.25,0,1.));up-=t*(up@t);up/=np.linalg.norm(up);R=np.stack([np.cross(t,up),-t,-up],1);put((vf-np.array((.068,.032,.055)))@R.T*.96+np.array((x,y,g))-Z,Ff,'tex',None,uf,.10 if low else .6)
+            x,y,g=p[...,0],p[...,1],p[...,2];d=el(p,(0,.085,.185),(.165 if w else .160,.112,.120))
+            for q in(-1,1):
+                t=cap(p,(q*.082,.04,.150),(q*.100,-.375,.082),.100 if w else .096,.066);t=sm(t,cap(p,(q*.100,-.375,.060),(q*.075,.07,.052),.057,.048),.03);d=sm(d,t,.045)
+            d=sm(d,el(p,(0,-.15,.095),(.105,.255,.062)),.045);d=sm(d,el(p,(0,.012,.265),(.135 if w else .145,.105 if w else .112,.085)),.03);d=sm(d,el(p,(0,.07,.045),(.150,.125,.050)),.04);d=sm(d,el(p,(0,-.15,.010),(.195,.285,.026)),.04)
+            d=d+.034*np.clip((g-.185)/.05,0,1)*np.clip((y+.15)/.08,0,1);lo_=np.clip((.20-g)/.10,0,1);k=np.clip((y+.42)/.25,0,1)
+            d=d+.0038*np.sin(x*62+y*16+1.5*np.sin(y*9))*lo_*k+.0030*np.sin(y*70-np.abs(x)*45+2*np.sin(x*14))*np.clip((.10-g)/.06,0,1)+.0022*np.sin(y*48+x*22)*np.clip((y+.10)/.12,0,1)*lo_;return np.maximum(d,.004-g)
+        v,F=nets(fl,(-.30,-.50,-.012),(.30,.30,.36),.0125 if low else .0095);put(v-Z,F,lo,None,[(.5,.5)]*sum(map(len,F)),k)
+        vf,Ff,uf=P[-1];c0,s0=math.cos(.27),math.sin(.27)          # real feet turned over, toes together on the floor behind
+        for q in(1,-1):
+            f=vf.copy();y=-f[:,1]-.156;z=-f[:,2];f=np.stack([(f[:,0]-.014)*q,y*c0+z*s0*-1+.315,z*c0-y*s0+.026],1);f[:,2]=np.maximum(f[:,2],.004);FF=Ff if q>0 else [t[::-1] for t in Ff];uu=uf
+            if q<0:
+                uu=[];n0=0
+                for t in Ff: uu+=list(uf[n0:n0+len(t)])[::-1];n0+=len(t)
+            put(f-Z,FF,'tex',None,uu,.10 if low else .6)
     elif not w and not monk:                                       # the tied front knot
         L=P[0][0];y0=L[(np.abs(L[:,0])<.03)&(np.abs(L[:,2]-.84)<.03)][:,1].min()+.006
         def kn(p): d=el(p,(0,y0,.838),(.034,.020,.024));d=sm(d,el(p,(.020,y0-.006,.815),(.017,.014,.034),0,.35),.012);d=sm(d,el(p,(-.018,y0-.004,.821),(.015,.013,.026),0,-.4),.012);return d+.0016*np.sin(p[...,0]*330)

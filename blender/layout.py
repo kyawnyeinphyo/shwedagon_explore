@@ -130,6 +130,16 @@ def build():
     I['tree']=[p for p in I['tree'] if off(p)];I['palm']=[p for p in I['palm'] if off(p)]
     for k,q,n,a,b in((21,-28.7,'tazM',4.1,3.9),(39,-28.5,'tazL',15.,8.),(56,-29,'tazM',4.4,4.4)): x,y=N.P(N.tg-k,q);u,v=dict(tazM=(9.1,9.1),tazL=(13.1,7.6))[n];put(n,x,y,N.zs-.1,N.a+(math.pi/2 if n=='tazL' else 0),a/u,b/v,.95 if n=='tazL' else .9)
     for k,q in((7.5,12),(7.5,17),(23,15),(33,13.5),(8,-16),(1,-17)): x,y=N.P(N.tg-k,q);put('palm',x,y,N.zs-.2,q,.8)
+    # crowns keep clear of houses, stairway roofs and the footbridges
+    ca,sa=math.cos(math.radians(14.6)),math.sin(math.radians(14.6))
+    def gap(x,y):
+        d=min(math.hypot(max(0,abs(u*ca+v*sa)-b['a']-.8),max(0,abs(v*ca-u*sa)-b['b']-.8)) for b in town for u,v in((x-b['x'],y-b['y']),))
+        for S in ST: t,q=S.TS(x,y);d=min(d,math.hypot(max(0,-6-t,t-S.tg-4),max(0,abs(q)-11)))
+        for w in BRIDGES:
+            for (x0,y0),(x1,y1) in zip(w,w[1:]): f=min(1,max(0,((x-x0)*(x1-x0)+(y-y0)*(y1-y0))/((x1-x0)**2+(y1-y0)**2+1e-9)));d=min(d,max(0,math.hypot(x-x0-f*(x1-x0),y-y0-f*(y1-y0))-3))
+        return d
+    I['tree']=[p for p in I['tree'] if gap(p[0],p[1])>4.2*p[4]]
+    I['palm']=[p for p in I['palm'] if gap(p[0],p[1])>1.2 or abs(p[4]-1.15)<1e-6 or p[4]==.8]
     return I,C,B,town,naung
 # ---------------------------------------------------------------- historic places, posts and bells, at their surveyed OpenStreetMap points
 NODE={e['id']:((e['lon']-LO)*K,(e['lat']-LA)*110660) for e in E if e['type']=='node' and e.get('tags')}

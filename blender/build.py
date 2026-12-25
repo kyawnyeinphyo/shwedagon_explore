@@ -1,7 +1,7 @@
 import bpy, sys, os, math, random, time, numpy as np
 H=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,H)
-from geo import *; import parts as K, layout as Y
-CARDS={'fret','fretr','fretw','lattice','leaf','palmleaf'}
+from geo import *; import parts as K, layout as Y, flora as F
+CARDS={'fret','fretr','fretw','lattice','leaf','palmleaf','palmdry','palmcard'}
 def to_obj(name,m,lim=2.2,angle=38,nolim=()):
     """Mesh -> Blender object; long quads are split so vertex AO has somewhere to live."""
     vs=list(m.v);fs=[];ms=[];uv=[];c=0;names=sorted(set(m.m));ix={k:i for i,k in enumerate(names)}
@@ -137,19 +137,6 @@ def tailed(m,CR):
     return m
 def ring2(r,z): return [(r,z),(r+.05,z+.03),(r+.05,z+.09),(r,z+.12)]
 def _scale(w): m=Mesh();m.ball((0,0,0),(w,.12,.17),'greenl',10,6);return m
-def tree(seed):
-    r=random.Random(seed);m=Mesh();m.tube([V(0,0,-1),V(.1,0,2),V(0,.2,4.5),V(.3,.1,7)],[.55,.42,.34,.22],'bark',8);tips=[]
-    for i in range(7): a=i*.9+r.random();q=V(math.cos(a)*r.uniform(2,4),math.sin(a)*r.uniform(2,4),r.uniform(7,10));b=V(.1,.1,r.uniform(3.4,6));m.tube([b,(b+q)/2+V(0,0,-.3),q],[.2,.14,.06],'bark',5);tips.append(q)
-    for i in range(330):
-        c=tips[r.randrange(7)]+V(r.gauss(0,1.45),r.gauss(0,1.45),r.gauss(.3,.85));w=r.uniform(.62,1.15);a=r.random()*6.28;t=r.uniform(-.7,.7);u=V(math.cos(a),math.sin(a),0)*w;v=V(-math.sin(a)*math.sin(t),math.cos(a)*math.sin(t),math.cos(t))*w;m.face([c-u-v,c+u-v,c+u+v,c-u+v],'leaf',[(0,0),(1,0),(1,1),(0,1)])
-    return m
-def palm(seed):
-    r=random.Random(seed);m=Mesh();m.tube([V(0,0,-1),V(.25,0,4),V(.3,.1,8),V(.1,.1,12.5)],[.34,.24,.21,.19],'bark',8);o=V(.1,.1,12.4)
-    for i in range(22):
-        a=i*2.399;e=r.uniform(-.35,1.15);L=r.uniform(3.2,4.2);P=[];U=[];q=V(-math.sin(a),math.cos(a),0)
-        for t in np.linspace(0,1,6): c=o+V(math.cos(a),math.sin(a),0)*(L*t*math.cos(e*.75))+V(0,0,L*(t*math.sin(e)-.75*t*t));w=.85;P.append([c-q*w-V(0,0,.32),c,c+q*w-V(0,0,.32)]);U.append([(t,0),(t,.5),(t,1)])
-        m.grid(P,U,'palmleaf')
-    return m
 def lamp():
     m=Mesh();m.lathe([(.22,0),(.22,.3),(.12,.4),(.09,.6),(.07,6.2),(.05,6.4)],10,'gold2')
     for s in(-1,1): m.tube([V(0,0,5.9),V(s*.35,0,6.5),V(s*1.0,0,6.85)],.035,'gold2',6);m.ball((s*1.15,0,6.85),(.3,.14,.07),'gold2',10,6);m.ball((s*1.15,0,6.79),(.24,.1,.05),'glow',10,5)
@@ -227,6 +214,23 @@ def northfront(m):
         m.lathe([(.5,G-1.9),(.5,G-.6),(1.35,G-.35),(1.5,G-.1),(1.5,G+.12),(0,G+.12)],24,'cream');m.petals(1.5,G+.10,.32,28,'gold',down=True,out=.05)
         for i in range(20): a=i*math.pi/10;m.box(1.38*math.cos(a)-.015,1.38*math.sin(a)-.015,G+.1,1.38*math.cos(a)+.015,1.38*math.sin(a)+.015,G+.85,'gold')
         m.lathe([(1.36,G+.82),(1.42,G+.86),(1.36,G+.9)],24,'gold');m.lathe([(.55,G+.12),(.6,G+.3),(.42,G+.5)],16,'gold2',True);K.deva(m,0,G+.45,1.75)
+def naungbase(m,a,b,x0=14.2,x1=17.8,n=16,tr=.32,H=3.2):       # raised court of the elder pagoda; one flight of steps is let into its south side
+    d=n*tr;m.box(-a,-b,0,x0,b,H,'white','marble2',False);m.box(x1,-b,0,a,b,H,'white','marble2',False);m.box(x0,-b+d,0,x1,b,H,'white','marble2',False)
+    for i in range(n): m.box(x0,-b+i*tr,0,x1,-b+d,H*(i+1)/n,'stepw',bottom=False)
+    S=[((-a,-b),(x0,-b),(0,-1,0)),((x1,-b),(a,-b),(0,-1,0)),((a,-b),(a,b),(1,0,0)),((a,b),(-a,b),(0,1,0)),((-a,b),(-a,-b),(-1,0,0))]
+    for p,q,o in S+[((x0,-b),(x0,-b+d),(1,0,0)),((x1,-b+d),(x1,-b),(-1,0,0))]: m.crest(V(*p,H),V(*q,H),.9,o,mat='fretw')
+    def bar(p,q,o,z0,z1,w,mat='white',e=0):                       # moulding along a wall, standing w proud of it
+        P=V(*p,0);Q=V(*q,0);O=V(*o);t=(Q-P)/np.linalg.norm(Q-P);c=[P-t*e,Q+t*e,Q+t*e+O*w,P-t*e+O*w];m.box(min(v[0] for v in c),min(v[1] for v in c),z0,max(v[0] for v in c),max(v[1] for v in c),z1,mat)
+    for p,q,o in S:
+        for z0,z1,w in((0,.42,.20),(.42,.54,.13),(2.62,2.74,.08),(2.88,3.02,.12),(3.02,3.2,.20)): bar(p,q,o,z0,z1,w,e=0)
+        P=V(*p,0);Q=V(*q,0);L=np.linalg.norm(Q-P);t=(Q-P)/L;k=max(1,round(L/3.2));O=V(*o)
+        m.band(P+O*.01+V(0,0,2.44),Q+O*.01+V(0,0,2.44),.17,o,'carved',.03)
+        for i in range(k+1):
+            c=P+t*min(max(L*i/k,.24),L-.24);u=c-t*.24;v=c+t*.24;bar(u[:2],v[:2],o,.54,2.62,.12);bar((c-t*.31)[:2],(c+t*.31)[:2],o,2.36,2.5,.17);bar((c-t*.31)[:2],(c+t*.31)[:2],o,.54,.70,.17)
+            if i==k: break
+            g=P+t*(L*(i+.5)/k);w=t*(L/k/2-.55);z=lambda h:V(0,0,h);bar((g-w)[:2],(g+w)[:2],o,.86,.93,.05,'gold2');bar((g-w)[:2],(g+w)[:2],o,2.13,2.20,.05,'gold2')
+            for s in(-1,1): h=g+w*s;bar((h-t*.035)[:2],(h+t*.035)[:2],o,.86,2.20,.05,'gold2')
+    for x in(x0-.3,x1+.3): m.box(x-.36,-b-.5,0,x+.36,-b+.02,3.5,'white');m.box(x-.44,-b-.58,3.5,x+.44,-b+.06,3.66,'white');m.add(K.zedi(1.7,False,n=14),trans(x,-b-.24,3.66)@scale(.62,.62,1))
 def site():
     """Terrain, terrace floor, forecourt, road, distant town."""
     I,C,B,town,naung=Y.build();obs=[];m=Mesh();s=8;xs=np.arange(-640,641,s);ys=np.arange(-760,601,s)
@@ -313,10 +317,10 @@ def site():
                         m.box(min(u*2.1,u*2.2),-l,0,max(u*2.1,u*2.2),0,1.05,'white');A=[V(u*3,-l,3.3),V(u*3,0,3.3),V(0,0,4.7),V(0,-l,4.7)];U=[(p[1],abs(p[0])*1.2) for p in A];m.face(A if u>0 else A[::-1],'roof',U if u>0 else U[::-1]);m.band(V(u*3,-l,3.15),V(u*3,0,3.15),.28,(u,0,0));m.crest(V(u*3,-l,3.4),V(u*3,0,3.4),.42,(u,0,0))
                     m.face([V(-3,0,3.28),V(3,0,3.28),V(3,-l,3.28),V(-3,-l,3.28)],'wood')
     for b in town:
-        with m.at(b['x'],b['y'],b['z'],math.radians(14.6)): m.box(-b['a'],-b['b'],-6,b['a'],b['b'],b['h'],['cream2','white','pink2'][int(abs(b['x']))%3],bottom=False);_win(m,b);K.hip(m,b['a']+.8,b['b']+.8,b['a']*.4,b['b']*.15,b['h'],min(b['a'],b['b'])*.55,'tin',1)
+        with m.at(b['x'],b['y'],b['z'],math.radians(14.6)): m.box(-b['a'],-b['b'],-6,b['a'],b['b'],b['h'],['cream2','white','pink2'][int(abs(b['x']))%3],bottom=False);_win(m,b);K.hip(m,b['a']+.8,b['b']+.8,b['a']*.4,b['b']*.15,b['h'],min(min(b['a'],b['b'])*.55,3.2+min(b['a'],b['b'])*.06),'tin',1);e=(b['a']+.8,b['b']+.8);m.box(-e[0]+.02,-e[1]+.02,b['h']-.34,e[0]-.02,e[1]-.02,b['h']-.01,'white')
     x,y,a,b=naung
-    with m.at(x,y,0,math.radians(14.6)): m.box(-a,-b,0,a,b,3.2,'white','marble2',False);[m.crest(V(p[0]*a,p[1]*b,3.2),V(q[0]*a,q[1]*b,3.2),.9,o,mat='fretw') for p,q,o in(((-1,-1),(1,-1),(0,-1,0)),((1,-1),(1,1),(1,0,0)),((1,1),(-1,1),(0,1,0)),((-1,1),(-1,-1),(-1,0,0)))]
-    g=to_obj('ground',m,4.0);bake(g,samples=24,dist=8);obs.append(g)
+    with m.at(x,y,0,math.radians(14.6)): naungbase(m,a,b)
+    g=to_obj('ground',m,4.0);bake(g,samples=24,dist=8,lift=.45);obs.append(g)
     # terrace floor, baked with every building standing on it
     f=Mesh();u=1.5
     (ax,ay),(bx,by),_,(dx,dy)=R;L=math.hypot(bx-ax,by-ay);W=math.hypot(dx-ax,dy-ay);nx,ny=int(L/u),int(W/u)
@@ -338,7 +342,7 @@ JOB={**{k+x:(lambda k=k,r=r:(__import__('people').person(k,r),dict(lim=None,angl
  **{'bay%d'%n:(lambda n=n:(K.setsteps(n),(K.bay(n,west=n==24),{},dict(others=[trans(0,-K.BAY*s,-K.DROP*s) for s in(-1,1)])))[1]) for n in(13,15,24,32)},
  **{n:(lambda q=q:(__import__('image').buddha(1.,q),dict(lim=None),dict(floor=0,dist=.5))) for n,q in dict(bimage=.9,bimagem=.30,bimagelo=.025).items()},'zedi':lambda:(K.zedi(8),dict(lim=None),dict(floor=0,dist=3)),'zediw':lambda:(K.zedi(8,True),dict(lim=None),dict(floor=0,dist=3)),'shrine':lambda:(K.shrine(),dict(lim=None),dict(floor=0,dist=3)),
  'hall':lambda:(K.tazaung(9,9,6,7,.50,True),{},dict(floor=0)),'tazS':lambda:(K.tazaung(4.5,4.5,3.8,4,.45),{},dict(floor=0)),'tazM':lambda:(K.tazaung(8,8,5,5,.40),{},dict(floor=0)),'tazL':lambda:(K.tazaung(12,6.5,5,6,.5),{},dict(floor=0)),
- 'topporch':lambda:(topporch(),{},dict(floor=0)),'lamp':lambda:(lamp(),dict(lim=None),dict(dist=1)),'palm':lambda:(palm(2),dict(lim=None),None),'tree':lambda:(tree(5),dict(lim=None),None),
+ 'topporch':lambda:(topporch(),{},dict(floor=0)),'lamp':lambda:(lamp(),dict(lim=None),dict(dist=1)),
  'spire':lambda:(_spire(),{},dict(dist=3)),'stupa':lambda:(K.stupa(_rm(Y.XY(Y.BY[779515064])[:-1]),[p for p in _rm(Y.XY(Y.BY[539300472])[:-1])]),dict(lim=3.5),dict(floor=0,dist=9))}
 import holy as Q, geo as _geo
 def _fine(f,k=2.):                                              # same model with finer curves
@@ -352,18 +356,28 @@ for _n,_f,_a,_b in(('zedi',lambda:K.zedi(8),dict(lim=None),dict(dist=3)),('zediw
     JOB[_n]=lambda f=_f,a=_a,b=_b:(f(),a,{**_L,**b})
     if _n!='tazL': JOB[_n+'_hi']=lambda f=_f,a=_a,b=_b,n=_n:(_fine(f,2.6 if n[0]=='z' else 1.8)(),a,{**_L,**b,'samples':32})
 JOB.update({'a_'+k:(lambda f=f:(f(),dict(lim=None),dict(floor=0,dist=.4,lift=.35))) for k,f in Q.ANIMALS.items()})
-JOB.update(post=lambda:(Q.post(),{},{**_L,'dist':2}),post_hi=lambda:(_fine(Q.post,1.5)(),{},{**_L,'dist':2}),rack=lambda:(Q.rack(),dict(lim=.4),{**_L,'dist':1}),bell=lambda:(Q.bell(),dict(lim=None,angle=50),dict(dist=1,lift=.5)),bellframe=lambda:(Q.bellframe(),{},{**_L,'dist':2}),
+JOB.update(potplant=lambda:(Q.potplant(),{},{**_L,'dist':1}),donate=lambda:(Q.donate(),{},{**_L,'dist':1}),waterpots=lambda:(Q.waterpots(),{},{**_L,'dist':1}),post=lambda:(Q.post(),{},{**_L,'dist':2}),post_hi=lambda:(_fine(Q.post,1.5)(),{},{**_L,'dist':2}),rack=lambda:(Q.rack(),dict(lim=.4),{**_L,'dist':1}),bell=lambda:(Q.bell(),dict(lim=None,angle=50),dict(dist=1,lift=.5)),bellframe=lambda:(Q.bellframe(),{},{**_L,'dist':2}),
  tazB=lambda:(Q.openpav(8,8,5,5,.40),{},_L),well=lambda:(Q.well(),{},_L),inscr=lambda:(Q.inscr(),{},_L),foot=lambda:(Q.foot(),{},_L),bodhi=lambda:(Q.bodhi(),dict(lim=None),{**_L,'dist':4}),aung=lambda:(Q.aung(Y.XY(Y.BY[444477582])[:-1]),dict(lim=None),None))
 def _rm(q): return q if sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(q,q[1:]+q[:1]))>0 else q[::-1]
 def _win(m,b):
-    A,B,H=b['a'],b['b'],b['h']
+    A,B,H=b['a'],b['b'],b['h'];near=math.hypot(b['x'],b['y'])<330
+    def fr(at,z):                                              # painted frame, glazing bar and sill
+        if not near: return
+        for u0,u1,z0,z1,o in((-.78,.78,-.13,1.53,.015),(-.035,.035,0,1.4,.055),(-.65,.65,.86,.92,.055)): m.face([at(u0,o,z+z0),at(u1,o,z+z0),at(u1,o,z+z1),at(u0,o,z+z1)],'white')
+        a,c=at(-.9,.16,z-.13),at(.9,.16,z-.13);e,g=at(-.9,0,z-.13),at(.9,0,z-.13);t=V(0,0,.09);m.face([a-t,c-t,c,a],'white');m.face([a,c,g,e],'white')
+    if near:
+        for z in list(np.arange(3.75,H-1.8,3.2))+[.5]:           # string courses between the floors
+            m.box(-A-.09,-B-.09,z-.14,A+.09,B+.09,z,'white')
     for z in np.arange(1.0,H-1.8,3.2):
         for s in(-1,1):
-            for x in np.arange(-A+1.6,A-1.2,3.0): m.face([V(x-s*q,s*(B+.04),z+h) for q,h in((-.65,0),(.65,0),(.65,1.4),(-.65,1.4))],'glass')
-            for y in np.arange(-B+1.6,B-1.2,3.0): m.face([V(s*(A+.04),y+s*q,z+h) for q,h in((-.65,0),(.65,0),(.65,1.4),(-.65,1.4))],'glass')
+            for x in np.arange(-A+1.6,A-1.2,3.0): fr(lambda u,o,h,x=x,s=s:V(x-s*u,s*(B+o),h),z);m.face([V(x-s*q,s*(B+.04),z+h) for q,h in((-.65,0),(.65,0),(.65,1.4),(-.65,1.4))],'glass')
+            for y in np.arange(-B+1.6,B-1.2,3.0): fr(lambda u,o,h,y=y,s=s:V(s*(A+o),y+s*u,h),z);m.face([V(s*(A+.04),y+s*q,z+h) for q,h in((-.65,0),(.65,0),(.65,1.4),(-.65,1.4))],'glass')
+FLORA={**{n+x:(lambda n=n,i=i:F.tree(n,i),c,(1.,1.,.75)[i]) for n,c in dict(treea=(0,0,5.4),treeb=(0,0,5.2),treec=(0,0,6.8)).items() for i,x in enumerate(('_hi','','_far'))},'palm_hi':(lambda:F.palm(0),(.25,0,11.6),.55),'palm':(lambda:F.palm(1),(.25,0,11.6),.35)}
 def _spire(): m=Mesh();m.box(-1.9,-1.9,-2.2,1.9,1.9,.2,'lacq');K.pyatthat(m,2.9,5,.8,2.0,z=.2);return m
 name=sys.argv[sys.argv.index('--')+1];t0=time.time()
 for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 if name=='site': export(site(),'site')
+elif name in FLORA:
+    f,c,k=FLORA[name];ob=to_obj(name,f(),None,180);flat(ob);F.finish(ob,c,k);export([ob],name)
 else:
-    m,a,b=JOB[name]();ob=to_obj(name,m,**a);t1=time.time();bake(ob,**b) if b is not None else flat(ob);print('t geom',round(t1-t0,1),'bake',round(time.time()-t1,1));export([ob],name)
+    m,a,b=JOB[name]();ob=to_obj(name,m,**a);t1=time.time();bake(ob,**b) if b is not None else flat(ob);name=='bodhi' and F.finish(ob,(0,0,6.6),.8);print('t geom',round(t1-t0,1),'bake',round(time.time()-t1,1));export([ob],name)

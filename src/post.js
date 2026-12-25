@@ -24,6 +24,11 @@ void main(){vec4 c=texture2D(tC,vUv);float z=dz(vUv),s=0.,w=0.;for(int y=-2;y<2;
   render(R,wb,rb){const c=this.cam,t=Math.tan(c.fov*Math.PI/360);this.U.tD.value=rb.depthTexture;this.U.uNF.value.set(c.near,c.far);this.U.uP.value.set(t*c.aspect,t);
     this.U.uCam.value.copy(c.matrixWorld);R.setRenderTarget(this.rt);this.a.render(R);this.beams.render(R);this.b.material.uniforms.tC.value=rb.texture;R.setRenderTarget(this.renderToScreen?null:wb);this.b.render(R);}
 }
-// Lens: slight corner fall-off and fine grain after the tone curve.
-export const Lens={uniforms:{tDiffuse:{value:null},uS:{value:0}},vertexShader:vs,fragmentShader:`uniform sampler2D tDiffuse;uniform float uS;varying vec2 vUv;
-void main(){vec3 c=texture2D(tDiffuse,vUv).rgb;vec2 d=vUv-.5;c*=1.-.42*dot(d,d);float g=fract(sin(dot(gl_FragCoord.xy+uS,vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*.022*(1.-.6*dot(c,vec3(.33)));gl_FragColor=vec4(c,1.);}`};
+// Lens, the last step, drawn at the full resolution of the screen whatever size the picture was rendered at: a sharp cubic resize,
+// contrast-adaptive sharpening that leaves already hard edges alone, slight corner fall-off and fine grain.
+export const Lens={uniforms:{tDiffuse:{value:null},uS:{value:0},uSharp:{value:.75}},vertexShader:vs,fragmentShader:`uniform sampler2D tDiffuse;uniform float uS,uSharp;varying vec2 vUv;
+vec3 cubic(vec2 uv,vec2 z){vec2 p=uv*z-.5,f=fract(p),c=floor(p)+.5;vec2 a=f*(-.5+f*(1.-.5*f)),b=1.+f*f*(-2.5+1.5*f),d=f*(.5+f*(2.-1.5*f)),e=f*f*(-.5+.5*f),m=b+d,o=(c+d/m)/z,l=(c-1.)/z,r=(c+2.)/z;
+ vec3 s=texture2D(tDiffuse,o).rgb*m.x*m.y+texture2D(tDiffuse,vec2(o.x,l.y)).rgb*m.x*a.y+texture2D(tDiffuse,vec2(l.x,o.y)).rgb*a.x*m.y+texture2D(tDiffuse,vec2(r.x,o.y)).rgb*e.x*m.y+texture2D(tDiffuse,vec2(o.x,r.y)).rgb*m.x*e.y;return s/(m.x*m.y+m.x*a.y+a.x*m.y+e.x*m.y+m.x*e.y);}
+void main(){vec2 z=vec2(textureSize(tDiffuse,0)),x=1./z;vec3 c=clamp(cubic(vUv,z),0.,1.),n=texture2D(tDiffuse,vUv+vec2(0.,x.y)).rgb,s=texture2D(tDiffuse,vUv-vec2(0.,x.y)).rgb,e=texture2D(tDiffuse,vUv+vec2(x.x,0.)).rgb,w=texture2D(tDiffuse,vUv-vec2(x.x,0.)).rgb;
+ vec3 lo=min(c,min(min(n,s),min(e,w))),hi=max(c,max(max(n,s),max(e,w)));vec3 k=sqrt(clamp(min(lo,1.-hi)/max(hi,vec3(1e-3)),0.,1.))*(-1./mix(8.,5.,uSharp));c=clamp((c+(n+s+e+w)*k)/(1.+4.*k),0.,1.);
+ vec2 d=vUv-.5;c*=1.-.34*dot(d,d);float g=fract(sin(dot(gl_FragCoord.xy+uS,vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*.012*(1.-.6*dot(c,vec3(.33)));gl_FragColor=vec4(c,1.);}`};

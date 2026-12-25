@@ -33,13 +33,13 @@ def noise(w,h,cells,seed,oct=5,p=.5):
 def mix(a,b,t): t=t[...,None];return np.array(a)*(1-t)+np.array(b)*t
 class Carve:
     """Height field built by stamping round bumps along strokes: reads as chiselled scrollwork."""
-    def __init__(s,w,h,wrap=True): s.w,s.h,s.wrap=w,h,wrap;s.z=np.zeros((h,w))
+    def __init__(s,w,h,wrap=True,q=1): s.w,s.h,s.wrap,s.q=w*q,h*q,wrap,q;s.z=np.zeros((h*q,w*q))     # q: finer grid for the same drawing
     def dot(s,x,y,r,k=1.):
-        R=int(r)+2;xs=np.arange(int(x)-R,int(x)+R+1);ys=np.arange(int(y)-R,int(y)+R+1)
+        k*=min(1,r/14+.35);x*=s.q;y*=s.q;r*=s.q;R=int(r)+2;xs=np.arange(int(x)-R,int(x)+R+1);ys=np.arange(int(y)-R,int(y)+R+1)
         ys=ys[(ys>=0)&(ys<s.h)]
         if not s.wrap: xs=xs[(xs>=0)&(xs<s.w)]
         if len(ys)==0 or len(xs)==0: return
-        d=((xs[None]-x)**2+(ys[:,None]-y)**2)/r**2;b=np.sqrt(np.clip(1-d,0,1))*k*min(1,r/14+.35)
+        d=((xs[None]-x)**2+(ys[:,None]-y)**2)/r**2;b=np.sqrt(np.clip(1-d,0,1))*k
         ix=np.ix_(ys,xs%s.w);s.z[ix]=np.maximum(s.z[ix],b)
     def stroke(s,pts,r0,r1,k=1.):
         pts=np.array(pts,float);L=np.r_[0,np.cumsum(np.hypot(*np.diff(pts,axis=0).T))];n=max(2,int(L[-1]/max(1.2,min(r0,r1)*.3)))
@@ -51,8 +51,12 @@ class Carve:
         for u in np.linspace(.0,.6,7):                     # curling leaves on the outside
             a=a0+sg*u*turns*2*math.pi;q=R*(1-.82*u);l=R*.42*(1-u*.5)
             s.stroke([(cx+(q+l*t)*math.cos(a+sg*.55*t),cy+(q+l*t)*math.sin(a+sg*.55*t)) for t in np.linspace(0,1,6)],r*1.05,r*.3,.9)
+def blur(a,r):                                                 # wrapped box blur, three passes
+    for _ in range(3):
+        for ax in(0,1): c=np.cumsum(np.concatenate([np.take(a,range(-r-1,0),ax),a,np.take(a,range(0,r),ax)],ax),ax);n=a.shape[ax];a=(np.take(c,range(2*r+1,2*r+1+n),ax)-np.take(c,range(0,n),ax))/(2*r+1)
+    return a
 def carved():
-    W,H=1024,512;c=Carve(W,H)
+    W,H=1024,512;c=Carve(W,H,q=2)
     for i in range(4):
         x=128+i*256;s=1 if i%2 else -1
         c.stroke([(x-128+t*256,H/2+s*-62*math.sin(t*math.pi)) for t in np.linspace(0,1,20)],19,19)
@@ -64,14 +68,20 @@ def carved():
     for y in(34,H-34):
         for i in range(32): c.dot(16+i*32,y,13)
         for q in(-22,22): c.stroke([(0,y+q),(W,y+q)],5,5)
-    z=c.z;g=noise(W,H,8,3)
-    rec=np.clip(1-z*2.2,0,1)
-    save('carved_n',normal(z+.03*noise(W,H,64,5,2),9))
-    save('carved_c',mix([1,.77,.33],[.22,.115,.045],rec)*(.82+.3*g[...,None]))
+    f=Carve(W,H,q=2);r=np.random.default_rng(61)                # a finer second layer: tendrils, buds and leaves in the gaps
+    for i in range(150):
+        x,y=r.uniform(0,W),r.uniform(66,H-66);a=r.uniform(0,6.28);sg=r.choice([-1,1]);R=r.uniform(12,21);f.stroke([(x+R*(1-.7*u)*math.cos(a+sg*u*5.2),y+R*(1-.7*u)*math.sin(a+sg*u*5.2)) for u in np.linspace(0,1,14)],3.6,2.2)
+        for u in(.0,.22,.45): e=a+sg*u*5.2;q=R*(1-.7*u);f.stroke([(x+(q+R*.7*t)*math.cos(e+sg*.5*t),y+(q+R*.7*t)*math.sin(e+sg*.5*t)) for t in(0,.4,.8,1)],3.8,1.2)
+        f.dot(x,y,4.6)
+    W*=2;H*=2;yy,xx=np.mgrid[0:H,0:W];z0=c.z;g=noise(W,H,8,3);gr=noise(W,H,96,5,3);mat_=(np.hypot((xx+8*((yy//16)%2))%16-8,yy%16-8)<5.2)*1.      # ring-matted ground between the leaves
+    vein=np.clip(1-np.abs(np.gradient(blur(z0,3),axis=1)+np.gradient(blur(z0,3),axis=0))*60,0,1)*(z0>.55);lo=np.maximum(f.z*.42,mat_*.07);z=np.where(z0>.10,z0-.05*vein,lo)
+    rec=np.clip(1-z*1.9,0,1);cav=np.clip((blur(z,9)-z)*2.1,0,1);rub=np.clip(noise(W,H,14,62,4)*2.4-1.3,0,1)*(z>.6)
+    save('carved_n',normal(blur(z,1)+.035*gr,7))
+    save('carved_c',mix([1,.77,.33],[.30,.165,.062],np.clip(rec*.75+cav*.55,0,1))*(.80+.22*g+.14*(gr-.5)*2*.6)[...,None]*(1-.42*cav)[...,None]*(1-rub[...,None]*np.array([.10,.24,.42])))
     save('carved_r',np.dstack([np.clip(1-rec*.75,0,1),np.clip(.27+.5*rec+.16*(g-.5),0,1),np.clip(1-rec*.9,0,1)]))
 def fret():
     """Flame cresting (four motifs), alpha cut."""
-    W,H=1024,512;c=Carve(W,H)
+    W,H=1024,512;c=Carve(W,H,q=2)
     for i in range(4):
         x=128+i*256;tall=i%2==0;top=22 if tall else 150
         c.stroke([(x-128,H-20),(x+128,H-20)],20,20);c.stroke([(x-128,H-62),(x+128,H-62)],9,9)
@@ -83,8 +93,8 @@ def fret():
                 c.stroke([(x+k*(34*(1.15-u)+a*58*(1.2-u)),y-a*a*60-a*12) for a in np.linspace(0,1,8)],12*(1.3-u),4)
             c.stroke([(x+k*122,H-60),(x+k*118,H-150),(x+k*104,H-205)],13,4)
         c.stroke([(x,H-60),(x,top+(H-top)*.5),(x,top)],17,5);c.dot(x,H-60-(H-60-top)*.42,22)
-    z=c.z;g=noise(W,H,8,8);a=(z>.10).astype(float)
-    rec=np.clip(1-z*1.9,0,1);save('fret_n',normal(z,8));save('fret_c',mix([1,.76,.31],[.27,.14,.05],rec)*(.82+.3*g[...,None]),a)
+    W*=2;H*=2;z=c.z;g=noise(W,H,8,8);a=np.clip((z-.06)/.08,0,1)
+    rec=np.clip(1-z*1.9,0,1);save('fret_n',normal(blur(z,1)+.03*noise(W,H,96,63,3),7));save('fret_c',mix([1,.76,.31],[.27,.14,.05],rec)*(.82+.3*g[...,None]),a)
 def plates():
     N=1024;yy,xx=np.mgrid[0:N,0:N]/N;n=8;r=np.random.default_rng(4)
     row=(yy*n).astype(int);x=xx*n+.5*(row%2);col=x.astype(int)%n;fx=x%1;fy=yy*n%1
@@ -98,9 +108,12 @@ def plates():
     save('plate_c',mix([1,.79,.36],[.74,.45,.13],np.clip(1-seam,0,1)*.8)*(.86+.1*b+.16*g)[...,None])
     save('plate_r',np.dstack([.6+.4*seam,np.clip(.19+.10*b+.26*(g-.4)+.35*(1-seam),.08,1),np.ones((N,N))]))
 def roof():
-    N=512;xx=np.mgrid[0:N,0:N][1]/N;f=xx*4%1;rib=np.exp(-((f-.5)/.07)**2);g=noise(N,N,5,12);st=noise(N,N,24,13,3)
-    save('roof_n',normal(rib*.55+.03*st,6))
+    N=1024;yy,xx=np.mgrid[0:N,0:N]/N;f=xx*4%1;rib=np.exp(-((f-.5)/.07)**2);g=noise(N,N,5,12);st=nz(N,N,40,7,13,5,.6)
+    lap=((yy*2+.5*(np.floor(xx*2)%2))%1);step=np.clip(lap/.012,0,1)*(1-lap*.35);nail=np.zeros((N,N))      # sheets overlap down the slope and are nailed on the ribs
+    for d in(.045,.55): nail=np.maximum(nail,np.clip(1-(((f-.5)/4)**2+((lap-d)/2)**2)/.000022,0,1))
+    fine=noise(N,N,150,14,3);save('roof_n',normal(rib*1.1+.09*step+.05*st+.05*nail+.05*fine,9))
     c=mix(mix([.24,.33,.28],[.42,.49,.43],g),[.40,.30,.22],np.clip(st*2.2-1.35,0,1)*.7)*(.72+.5*st[...,None])*(1-.22*np.exp(-((f-.62)/.06)**2))[...,None]
+    ru=np.clip(nz(N,N,60,4,15,5,.62)*2.6-1.45,0,1)*np.clip(1.25-lap,0,1)+nail*.6;c=mix(c,[.33,.17,.09],np.clip(ru,0,1)*.62)*(1-.45*np.exp(-lap/.02))[...,None]*(.90+.2*fine)[...,None]
     save('roof_c',c)
 def nz(w,h,cx,cy,seed,oct=4,p=.5):                              # stretched noise: cx by cy cells
     r=np.random.default_rng(seed);o=np.zeros((h,w));amp=1;tot=0
@@ -123,20 +136,21 @@ def marble():
     save('marble_c',c);save('marble_r',np.dstack([np.ones((N,N)),np.clip(.20+.42*np.clip(foot*1.6-.35,0,1)+.12*b+.40*(1-j),0,1),np.zeros((N,N))]))
 def gilt():
     """Gold leaf over lacquer: overlapping 10 cm leaves, brush marks, rubbed patches."""
-    N=512;yy,xx=np.mgrid[0:N,0:N]/N;w=noise(N,N,9,41,5);f=noise(N,N,64,42,3);r=np.random.default_rng(43);n=8
+    N=1024;yy,xx=np.mgrid[0:N,0:N]/N;w=noise(N,N,9,41,6);f=noise(N,N,64,42,4);r=np.random.default_rng(43);n=8
     u=(xx+(w-.5)*.03)*n;v=(yy+(noise(N,N,9,44,4)-.5)*.03)*n;ix=u.astype(int)%n;iy=v.astype(int)%n;k=r.random((n,n))[iy,ix];e=np.minimum(np.minimum(u%1,1-u%1),np.minimum(v%1,1-v%1));ed=np.clip(e/.05,0,1)
-    save('gilt_n',normal(w*1.3+f*.16+ed*.05+k*.05,2.2));g=np.clip(.68+.12*k+.42*(f-.5)+.55*(w-.5)+.12*(1-ed),0,1);save('gilt_r',np.dstack([np.ones((N,N)),g,np.ones((N,N))]))
-    t=np.clip(noise(N,N,6,45,6,.62)*2.6-1.25,0,1);save('gilt_c',mix([1,1,1],[.70,.50,.34],t*.38+.10*(1-ed))*(.95+.06*k)[...,None])
+    wr=np.clip(1-np.abs(noise(N,N,20,46,4)-.5)*34,0,1)*np.clip(noise(N,N,8,47,3)*3-1.4,0,1);save('gilt_n',normal(w*1.3+f*.20+ed*.06+k*.05+wr*.10,3.6));g=np.clip(.68+.12*k+.42*(f-.5)+.55*(w-.5)+.12*(1-ed)+.16*wr,0,1);save('gilt_r',np.dstack([np.ones((N,N)),g,np.ones((N,N))]))
+    t=np.clip(noise(N,N,6,45,6,.62)*2.6-1.25,0,1);save('gilt_c',mix([1,1,1],[.70,.50,.34],t*.38+.10*(1-ed)+.14*wr)*(.95+.06*k)[...,None])
 def plain():
-    N=512;g=noise(N,N,4,20);s=noise(N,N,30,21,3);yy,xx=np.mgrid[0:N,0:N]/N
+    N=1024;g=noise(N,N,4,20,6);s=noise(N,N,30,21,5,.62);yy,xx=np.mgrid[0:N,0:N]/N
     streak=np.clip(noise(N,N,40,22,2)*1.6-.9,0,1)*g
-    save('plaster_c',mix([1,1,1],[.70,.67,.60],np.clip(g*.5+streak*.6-.12,0,1)));save('plaster_n',normal(s*.4+g*.5,1.6))
+    ck=np.clip(1-np.abs(noise(N,N,7,25,6,.55)-.5)*150,0,1)*np.clip(noise(N,N,5,26,3)*4-2.2,0,1);chip=np.clip(noise(N,N,26,27,5,.62)*7-4.7,0,1);tr=nz(N,N,9,46,28,3)
+    save('plaster_c',mix(mix([1,1,1],[.70,.67,.60],np.clip(g*.5+streak*.6-.12+.12*(s-.5),0,1)),[.52,.47,.40],np.clip(ck*.55+chip*.45,0,1)));save('plaster_n',normal(s*.5+g*.5+tr*.25-ck*.10-chip*.16,2.6))
     pl=xx*6;pi=pl.astype(int)%6;rr0=np.random.default_rng(23);sh=rr0.random(6)[pi];roll=rr0.integers(0,N,6)[pi];g0=nz(N,N,72,3,24,4,.6);J0,I0=np.meshgrid(np.arange(N),np.arange(N));g0=g0[(I0+roll)%N,J0];g1=nz(N,N,170,8,25,2)
-    e=np.minimum(pl%1,1-pl%1);but=np.abs(((yy+sh)%1)-.5)*N;jn=np.minimum(np.clip(e/.035,0,1),np.clip(but/1.6,0,1));w=np.clip(g0*.75+g1*.35-.05,0,1)
-    save('wood_c',mix([.23,.115,.062],[.085,.040,.024],np.clip(w*1.7-.4,0,1))*(.72+.5*sh)[...,None]*(.25+.75*jn)[...,None]);save('wood_n',normal(w*.32+jn*.5,2.4))
+    e=np.minimum(pl%1,1-pl%1);but=np.abs(((yy+sh)%1)-.5)*N/2;jn=np.minimum(np.clip(e/.035,0,1),np.clip(but/1.6,0,1));w=np.clip(g0*.75+g1*.35-.05,0,1)
+    save('wood_c',mix([.23,.115,.062],[.085,.040,.024],np.clip(w*1.7-.4,0,1))*(.72+.5*sh)[...,None]*(.25+.75*jn)[...,None]);save('wood_n',normal(w*.42+jn*.5+.10*nz(N,N,340,14,29,2),4.0))
     n=16;ix=(xx*n).astype(int);iy=(yy*n).astype(int);r=np.random.default_rng(7);k=r.random((n,n))[iy,ix]
     fx=xx*n%1;fy=yy*n%1;j=np.clip(np.minimum(np.minimum(fx,1-fx),np.minimum(fy,1-fy))/.07,0,1)
-    pal=np.array([[.85,.88,.86],[.86,.68,.3],[.05,.42,.30],[.62,.08,.07],[.85,.88,.86]])[(k*4.99).astype(int)]
+    q=np.abs(ix%8-3.5)+np.abs(iy%8-3.5);pal=np.array([[.62,.08,.07],[.86,.68,.3],[.05,.42,.30],[.85,.88,.86],[.86,.68,.3]])[np.select([q<1.5,q<2.5,q<4.5,q<6.5],[0,1,2,3],4)]*(.72+.42*k)[...,None]     # mirror glass set in diamonds
     save('mosaic_c',pal*(.35+.65*j)[...,None])
     t1=r.normal(0,1,(n,n))[iy,ix];t2=r.normal(0,1,(n,n))[iy,ix];save('mosaic_n',normal(j*.2+(fx-.5)*t1*.14+(fy-.5)*t2*.14,3))
     # lattice window
@@ -148,22 +162,12 @@ def plain():
             for a in range(4): c.stroke([(x,y),(x+64*math.cos(a*1.5708+.785)*1.4,y+64*math.sin(a*1.5708+.785)*1.4)],7,6)
             c.dot(x,y,17)
     save('lattice_c',mix([.95,.72,.30],[.33,.13,.05],np.clip(1-c.z*1.8,0,1)),(c.z>.08).astype(float))
-    # ground cover, leaves, frond
-    g2=noise(N,N,8,31);save('grass_c',mix([.13,.21,.055],[.29,.31,.12],g2)*(.7+.6*noise(N,N,60,32,2)[...,None]))
-    rr=np.random.default_rng(9);col=np.zeros((N,N,3))+np.array([.08,.16,.04]);al=np.zeros((N,N))
-    for _ in range(430):
-        a=rr.random()*6.283;q=math.sqrt(rr.random())*205;x,y=256+q*math.cos(a),256+q*math.sin(a);th=rr.random()*6.283;L=rr.uniform(17,34)
-        X=int(x);Y=int(y);R=int(L)+1;ys,xs=np.mgrid[max(0,Y-R):min(N,Y+R),max(0,X-R):min(N,X+R)]
-        u=((xs-x)*math.cos(th)+(ys-y)*math.sin(th))/L;w=(-(xs-x)*math.sin(th)+(ys-y)*math.cos(th))/(L*.36)
-        m=(np.abs(u)<1)&(np.abs(w)<(1-u*u));cc=np.array([.12,.25,.055])*rr.uniform(.6,1.55)+np.array([.06,.04,0])*rr.random()
-        col[ys[m],xs[m]]=cc*(.82+.25*(np.abs(w[m])<.1))[:,None];al[ys[m],xs[m]]=1
-    save('leaf_c',col,al)
-    col=np.zeros((256,N,3))+np.array([.10,.18,.05]);al=np.zeros((256,N));ys,xs=np.mgrid[0:256,0:N]
-    for i in range(46):
-        for k in(-1,1):
-            x0=14+i*10.6;L=112*math.sin(min(1,(i+4)/22)*1.57)*(1-.55*(i/46)**2);d=(ys-128)*k;t=d/max(L,1);xc=x0+t*46
-            m=(d>=0)&(t<1)&(np.abs(xs-xc)<5.2*(1-t*.85));col[m]=np.array([.13,.25,.06])*(.75+.5*((i*7)%5)/5);al[m]=1
-    m=np.abs(ys-128)<3;col[m]=[.35,.30,.12];al[m&(xs<505)]=1;save('palm_c',col,al)
+    # ground cover
+    G=1024;gb=np.zeros((G,G));rg=np.random.default_rng(64);tone=np.ones((G,G))
+    for _ in range(9000):                                       # blades lying every way over dark soil
+        x,y,a,L=rg.random()*G,rg.random()*G,rg.random()*6.283,rg.uniform(14,34);h=rg.uniform(.35,1);t=np.linspace(0,1,int(L));px=(x+np.cos(a+t*.6)*t*L).astype(int);py=(y+np.sin(a+t*.6)*t*L).astype(int)
+        for w in(0,1): X=(px+w)%G;Y=py%G;m=gb[Y,X]<h*(1-.4*t);gb[Y[m],X[m]]=(h*(1-.4*t))[m];tone[Y[m],X[m]]=h
+    g2=noise(N,N,8,31);save('grass_c',mix([.13,.21,.055],[.29,.31,.12],noise(G,G,8,31))*(.62+1.15*gb*tone+.25*noise(G,G,60,32,2))[...,None])
 def painting():
     W,H=1024,512;out=np.zeros((H,W,3));r=np.random.default_rng(11)
     for k in range(4):                                             # four framed landscapes with stupas
@@ -177,19 +181,57 @@ def painting():
         e=np.minimum(np.minimum(x,1-x)*w,np.minimum(y,1-y)*H);im=np.where((e<20)[...,None],np.array([.75,.53,.18])*(.55+.5*np.sin(np.clip(e/20,0,1)*3.14))[...,None],im)
         out[:,k*w:(k+1)*w]=im
     save('painting_c',out)
-def leaves():
-    """One spray of about ninety small leaves on twigs, ragged outline."""
-    N=1024;r=np.random.default_rng(31);col=np.zeros((N,N,3))+np.array([.13,.21,.07]);al=np.zeros((N,N));yy,xx=np.mgrid[0:N,0:N]
-    def leaf(x,y,a,L,c):
-        R=int(L)+3;x0,x1,y0,y1=max(0,int(x)-R),min(N,int(x)+R),max(0,int(y)-R),min(N,int(y)+R)
+def foliage():
+    """Leaf atlas (rain-tree sprig, mango whorl, bodhi leaves, dense spray) with matching normals; bark and palm trunk; palm frond."""
+    S=1024;r=np.random.default_rng(71);yy,xx=np.mgrid[0:S,0:S].astype(np.float32)
+    def tile(): return [np.zeros((S,S,3),np.float32)+np.array([.20,.27,.10],np.float32),np.zeros((S,S),np.float32),np.zeros((S,S,2),np.float32)]
+    W=dict(oval=lambda u:.26*np.sqrt(np.clip(u*(1-u)*4,0,1)),lance=lambda u:.135*np.clip(np.sin(np.clip(u,0,1)**.8*math.pi),0,1)**.8)
+    W['heart']=lambda u:np.maximum(.46*np.clip(np.sin(np.clip((u+.04)/.86,0,1)**.55*math.pi),0,1)**.75,.012*(u<.985))
+    def leaf(T,x,y,a,L,kind,c,vein=9):
+        R=int(L)+3;x0,x1,y0,y1=max(0,int(x)-R),min(S,int(x)+R),max(0,int(y)-R),min(S,int(y)+R)
         if x1<=x0 or y1<=y0: return
-        X=xx[y0:y1,x0:x1]-x;Y=yy[y0:y1,x0:x1]-y;u=(X*math.cos(a)+Y*math.sin(a))/L;v=(-X*math.sin(a)+Y*math.cos(a))/L;w=.30*np.sin(np.clip(u,0,1)**.8*math.pi);m=(u>0)&(u<1)&(np.abs(v)<w)
-        sh=(.78+.35*u+.22*(v>0)-.35*(np.abs(v)<.018))[...,None]*np.array(c);col[y0:y1,x0:x1][m]=sh[m];al[y0:y1,x0:x1][m]=1
-    for b in range(9):
-        a=b*.7+r.random()*.5;q=r.uniform(.55,1.)*N*.40
-        for k in range(13):
-            t=.16+.84*k/12;x=N/2+math.cos(a+t*.35)*q*t;y=N/2+math.sin(a+t*.35)*q*t;g=r.uniform(.7,1.25);c=np.array([.20,.32,.09])*g+np.array([.07,.05,0])*r.random()
-            leaf(x,y,a+(1 if k%2 else -1)*r.uniform(.5,1.1),r.uniform(58,92),c)
-    save('leaf_c',col,al)
-for f in(carved,fret,plates,roof,marble,gilt,plain,painting,leaves): f()
+        X=xx[y0:y1,x0:x1]-x;Y=yy[y0:y1,x0:x1]-y;ca,sa=math.cos(a),math.sin(a);u=(X*ca+Y*sa)/L;v=(-X*sa+Y*ca)/L;v=v+.10*r.normal()*u*u;w=W[kind](u);cov=np.clip((w-np.abs(v))*L+.5,0,1)*(u>-.03)*(u<1);b=np.abs(v)/np.maximum(w,1e-3)
+        ve=np.clip(1-np.abs(((u-np.abs(v)*.75)*vein)%1-.5)*9,0,1)*(b<.9);rib=np.clip(1.4-np.abs(v)*L/1.3,0,1);sh=(.80+.20*u+.13*np.sign(v)-.16*b**3+.10*ve)[...,None]*np.array(c)+rib[...,None]*np.array([.12,.13,.06]);tx,ty=r.normal(0,.34,2);n=np.sign(v)*(.30-.18*b)+ty;q=tx+.45*(u-.5)+.10*ve
+        k=cov[...,None];T[0][y0:y1,x0:x1]=T[0][y0:y1,x0:x1]*(1-k)+sh*k;T[1][y0:y1,x0:x1]=np.maximum(T[1][y0:y1,x0:x1],cov);T[2][y0:y1,x0:x1]=T[2][y0:y1,x0:x1]*(1-k)+np.dstack([q*ca-n*sa,q*sa+n*ca])*k
+    def stem(T,P,w0,w1,c=(.27,.22,.12)):
+        P=np.array(P);n=int(np.hypot(*(P[1:]-P[:-1]).T).sum()/2)+2
+        for t in np.linspace(0,1,n):
+            f=t*(len(P)-1.0001);i=int(f);p=P[i]*(1-f+i)+P[i+1]*(f-i);w=w0+(w1-w0)*t;R=int(w)+2;a,b=int(p[0]),int(p[1]);s=(slice(max(0,b-R),min(S,b+R+1)),slice(max(0,a-R),min(S,a+R+1)));k=np.clip(w-np.hypot(xx[s]-p[0],yy[s]-p[1])+.5,0,1);T[0][s]=T[0][s]*(1-k[...,None])+np.array(c)*k[...,None];T[1][s]=np.maximum(T[1][s],k)
+    def tone(base,sp=.22):
+        c=np.array(base)*r.uniform(1-sp,1+sp);k=r.random()
+        return c*np.array([1.25,1.12,.80]) if k<.16 else c*np.array([1.75,1.25,.62]) if k<.185 else c
+    A=tile();B=tile();C=tile();D=tile();up=-math.pi/2
+    stem(A,[(512,1023),(505,700),(520,330),(512,120)],5,2)      # rain tree: feathered leaflets on side stalks
+    for i in range(9):
+        t=i/8;y=930-690*t;x=512+8*math.sin(t*5)
+        for s in(-1,1):
+            L=430*(1-.62*t)*r.uniform(.85,1.08);a=up+s*(1.02-.35*t+r.normal(0,.06));bend=-s*.35;P=[(x+math.cos(a+bend*q)*L*q,y+math.sin(a+bend*q)*L*q) for q in np.linspace(0,1,9)];stem(A,P,2.4,1.2)
+            for j in range(10):
+                q=.13+.87*j/9;p=(x+math.cos(a+bend*q)*L*q,y+math.sin(a+bend*q)*L*q)
+                for e in(-1,1): leaf(A,*p,a+bend*q+e*r.uniform(.85,1.15),r.uniform(56,74)*(1-.25*abs(q-.55)),'oval',tone([.235,.325,.115]),7)
+    stem(B,[(512,1023),(520,760),(505,470),(512,330)],8,4)      # mango: long leaves in a whorl, the older ones lower down
+    for i in range(24):
+        t=i/23;y=850-520*t;s=1 if i%2 else -1;leaf(B,512+4*math.sin(t*4),y,up+s*(1.75-1.45*t+r.normal(0,.16)),r.uniform(330,440)*(1-.12*t),'lance',tone([.195,.285,.105] if t<.8 else [.30,.33,.13]),16)
+    stem(C,[(512,1023),(500,720),(530,520),(515,380)],7,3)      # bodhi: hanging hearts with a long drip tip
+    for i in range(15):
+        t=i/14;y=940-560*t;x=512+18*math.sin(t*6);s=1 if i%2 else -1;a=up+s*(1.25-.25*t+r.normal(0,.15));l=r.uniform(95,150);p=(x+math.cos(a)*l,y+math.sin(a)*l);stem(C,[(x,y),p],2.6,1.8,(.42,.42,.20));leaf(C,*p,a+s*r.uniform(.1,.55),r.uniform(235,320),'heart',tone([.215,.325,.125]),10)
+    for i in range(15):                                         # dense spray for trees further off
+        a=up+(i/14-.5)*2.9;R=r.uniform(330,560);e=(512+math.cos(a)*R*.92,760+math.sin(a)*R*1.15);c=(512+math.cos(a)*R*.35,860+math.sin(a)*R*.5);stem(D,[(512,1015),c,e],4,1.6)
+        for j in range(17):
+            q=.22+.78*j/16;p=[(1-q)**2*o+2*q*(1-q)*m+q*q*n for o,m,n in zip((512,1015),c,e)];leaf(D,*p,a+(1 if j%2 else -1)*r.uniform(.5,1.25),r.uniform(82,125),'lance' if (i+j)%3 else 'oval',tone([.205,.295,.108],.30),6)
+    def fill(T):                                                # leaf colour runs on under the clear parts, so edges do not turn pale from afar
+        k=T[1][...,None];c=T[0]*k;q=k.copy()
+        for w in(4,16,48): cb=np.dstack([blur(c[...,j],w) for j in range(3)]);qb=blur(q[...,0],w)[...,None];m=q<.02;c=np.where(m,cb,c);q=np.where(m,qb,q)
+        return np.where(k>.5,T[0],np.where(q>1e-3,c/np.maximum(q,1e-3),T[0]))
+    J=lambda f:np.concatenate([np.concatenate([f(A),f(B)],1),np.concatenate([f(C),f(D)],1)],0);col=J(fill);al=J(lambda t:t[1]);n=J(lambda t:t[2]);n=np.dstack([n[...,0],-n[...,1],np.ones((2*S,2*S))]);n/=np.linalg.norm(n,axis=2,keepdims=True);save('foliage_c',col,al);save('foliage_n',n[::2,::2]*.5+.5)
+    N=1024;yn,xn=np.mgrid[0:N,0:N]/N;wob=nz(N,N,5,5,81,4)*.55;f=noise(N,N,11,82,5,.6);ph=(xn*9+wob*2.6);cell=nz(N,N,18,5,83,4,.6);ridge=np.abs(((ph+.9*cell)%1)-.5)*2;crack=np.clip(1-ridge*2.3,0,1)*np.clip(cell*2.2-.35,0,1);cross=np.clip(1-np.abs(nz(N,N,9,30,84,3)-.5)*18,0,1)*.45
+    h=ridge*.55+f*.45-crack*.55-cross*.28;mo=np.clip(noise(N,N,5,85,5)*3-1.75,0,1);c=mix([.42,.365,.30],[.155,.12,.09],np.clip(crack+cross*.6+.55*(1-f)-.28,0,1));c=mix(c,[.50,.52,.42],mo*.45)*(.80+.4*f)[...,None];save('bark_c',c);save('bark_n',normal(blur(h,1),7))
+    P=512;yp,xp=np.mgrid[0:P,0:P]/P;rg=(yp*9+.10*np.sin(xp*6.283*2)+.08*noise(P,P,6,86))%1;f=nz(P,P,60,10,87,4);g=noise(P,P,8,88);save('palmbark_c',mix([.47,.43,.37],[.20,.17,.14],np.clip(np.exp(-rg/.10)+.5*(1-f)-.15,0,1))*(.75+.45*g)[...,None]);save('palmbark_n',normal(rg*.35+f*.25,6))
+    H,Wd=512,1024;ys,xs=np.mgrid[0:H,0:Wd].astype(float);r=np.random.default_rng(72);col=np.zeros((H,Wd,3))+np.array([.19,.27,.10]);al=np.zeros((H,Wd))      # one frond seen flat, for palms further off
+    for i in range(74):
+        for k in(-1,1):
+            x0=20+i*13.2+r.uniform(-3,3);L=232*r.uniform(.86,1.02);d=(ys-H/2)*k;t=d/L;xc=x0+70*t+28*t*t;w=6.4*np.clip(1-t,0,1)**.7*np.clip(t*9+.45,0,1);cv=np.clip(w-np.abs(xs-xc)+.5,0,1)*(d>=0)*(t<1);cc=np.array([.215,.305,.115])*r.uniform(.72,1.25);m=cv>0;col[m]=(cc*(.86+.22*(xs>xc)+.18*(np.abs(xs-xc)<1.1))[...,None])[m];al=np.maximum(al,cv)
+    m=np.abs(ys-H/2)<4.5;col[m]=[.40,.40,.20];al[m&(xs<1010)]=1;save('palm_c',col,al)
+for f in(carved,fret,plates,roof,marble,gilt,plain,painting,foliage):
+    if not sys.argv[1:] or f.__name__ in sys.argv[1:]: f()            # names on the command line rebuild only those
 with ThreadPoolExecutor(6) as x: print(list(x.map(lambda j:j(),JOBS)))

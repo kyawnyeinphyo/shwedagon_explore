@@ -2,7 +2,7 @@
 the Dhammazedi slabs, the footprint, bodhi trees and the victory ground. Every function returns a Mesh, origin on the floor, front to -y."""
 import math, random, numpy as np
 from geo import *
-import parts as K
+import parts as K, flora as F
 from people import sm,el,cap,nets
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def _s(m,f,lo,hi,h,mat,k=.5,s=2): from_=__import__('image')._put;v,F=nets(f,lo,hi,h);from_(m,v,F,mat,k,s)
@@ -236,16 +236,18 @@ def foot():                                                     # the footprint:
 def bodhi(seed=4):                                              # old bodhi tree in a tiled planter with a small altar
     r=random.Random(seed);m=Mesh();p=ngon(8,3.1,0,math.pi/8);f=lambda k,z:[V(v[0]*k,v[1]*k,z) for v in p];m.loft([f(1.04,0),f(1.04,.12),f(1,.15),f(1,.80),f(1.05,.84),f(1.05,.95),f(.90,.95),f(.90,.80)],'white',False);m.loft([f(.91,.84),f(.3,.92)],'bark')
     for i in range(8): a,b=f(1.0,.26)[i],f(1.0,.26)[(i+1)%8];m.band(a+(b-a)*.06,a+(b-a)*.94,.42,(a+b)/2*V(1,1,0),'mosaic',.02)
-    def limb(a,b,r0,r1,w=.18,n=9,k=12):
-        P=[a+(b-a)*t+V(r.gauss(0,w),r.gauss(0,w),r.gauss(0,w*.5))*math.sin(math.pi*t) for t in np.linspace(0,1,n)];m.tube(P,[r0+(r1-r0)*t for t in np.linspace(0,1,n)],'bark',k);return P
+    def limb(a,b,r0,r1,w=.18,n=9,k=14,kn=.5):
+        P=[a+(b-a)*t+V(r.gauss(0,w),r.gauss(0,w),r.gauss(0,w*.5))*math.sin(math.pi*t) for t in np.linspace(0,1,n)];F.limb(m,(P,[r0+(r1-r0)*t for t in np.linspace(0,1,n)],0),k,kn);return P
     T=[]
-    for i in range(8): a=i*.785+r.random()*.3;limb(V(.10*math.cos(a),.10*math.sin(a),3.0+r.random()),V(1.15*math.cos(a),1.15*math.sin(a),.82),.26,.13,.12)             # buttressed, many-stemmed trunk
-    P=limb(V(0,0,.8),V(.3,.1,5.2),.72,.46,.10,9,20)
-    for i in range(9):
-        a=i*2.399;b=P[4+i%5];e=b+V(math.cos(a)*r.uniform(2.6,4.6),math.sin(a)*r.uniform(2.6,4.6),r.uniform(2.4,5.6));Q=limb(b,e,.27,.09,.22);T.append(e)
-        for j in range(4): c=Q[4+j];g=c+V(r.gauss(0,1.3),r.gauss(0,1.3),r.uniform(.6,2.));limb(c,g,.09,.025,.10,6,7);T.append(g)
-    for i in range(1500):
-        c=T[r.randrange(len(T))]+V(r.gauss(0,.78),r.gauss(0,.78),r.gauss(.2,.55));w=r.uniform(.34,.62);a=r.random()*6.28;t=r.uniform(-.8,.8);u=V(math.cos(a),math.sin(a),0)*w;v=V(-math.sin(a)*math.sin(t),math.cos(a)*math.sin(t),math.cos(t))*w;m.face([c-u-v,c+u-v,c+u+v,c-u+v],'leaf',[(0,0),(1,0),(1,1),(0,1)])
+    for i in range(9): a=i*.698+r.random()*.3;limb(V(.16*math.cos(a),.16*math.sin(a),2.6+r.random()*1.6),V(1.25*math.cos(a),1.25*math.sin(a),.80),.30,.12,.12,10,14)             # buttressed, many-stemmed trunk
+    P=limb(V(0,0,.8),V(.3,.1,5.2),.74,.46,.10,12,28,1.)
+    for i in range(11):
+        a=i*2.399;b=P[5+i%7];e=b+V(math.cos(a)*r.uniform(2.6,4.8),math.sin(a)*r.uniform(2.6,4.8),r.uniform(1.8,5.4));Q=limb(b,e,.27,.08,.22,10,12,.3)
+        for j in range(7):
+            c=Q[3+j%7];g=c+V(r.gauss(0,1.25),r.gauss(0,1.25),r.uniform(.3,1.9));R=limb(c,g,.075,.022,.10,7,7,0)
+            for q in range(5): h=R[2+q]+V(r.gauss(0,.62),r.gauss(0,.62),r.uniform(-.1,.75));T.append(limb(R[2+q],h,.018,.007,.04,5,4,0))
+    for S in T:                                                  # hearts hang from the twigs
+        for k in range(10): t=.5+3.45*k/9;i=int(t);p=S[i]*(1-t+i)+S[i+1]*(t-i) if i<4 else S[-1];F.sprig(m,r,p,V(r.gauss(0,1),r.gauss(0,1),r.uniform(-.55,.55)),r.uniform(.46,.68),2,droop=.55)
     for s in(-1,1): vase(m,s*.55,-2.95,.95,1.2,5+s)
     for i in range(10): a=i*.628;z=1.7+.12*math.sin(i*2);m.tube([V(.80*math.cos(a+t),.80*math.sin(a+t),1.75-.10*math.sin(t/.628*math.pi)) for t in np.linspace(0,.628,6)],.035,('cY','cO')[i%2],8)      # saffron sash round the trunk
     return m
@@ -254,4 +256,46 @@ def aung(poly):                                                 # victory ground
     if sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(q,q[1:]+q[:1]))<0: poly=poly[::-1]
     m.face(at(1,.018),'pink2');m.face(at(.95,.024),'marble2');R=min(math.hypot(x-c[0],y-c[1]) for x,y in poly)*.80
     m.face([V(c[0]+R*(1 if i%2==0 else .62)*math.cos(i*math.pi/8+.27),c[1]+R*(1 if i%2==0 else .62)*math.sin(i*math.pi/8+.27),.030) for i in range(16)],'ochre');m.face([V(c[0]+R*(.93 if i%2==0 else .57)*math.cos(i*math.pi/8+.27),c[1]+R*(.93 if i%2==0 else .57)*math.sin(i*math.pi/8+.27),.035) for i in range(16)],'marble2')
-    m.face([V(c[0]+R*.30*math.cos(i*math.pi/16),c[1]+R*.30*math.sin(i*math.pi/16),.040) for i in range(32)],'plinthg');return m
+    P=lambda r,a,z:V(c[0]+R*r*math.cos(a),c[1]+R*r*math.sin(a),z);N=96
+    def ring(r0,r1,z,mat):                                      # flat inlaid band
+        for i in range(N): a,b=i*2*math.pi/N,(i+1)*2*math.pi/N;m.face([P(r0,a,z),P(r1,a,z),P(r1,b,z),P(r0,b,z)],mat)
+    for i in range(8):                                          # rays between the points, and a petal rosette round the middle
+        a=(i+.5)*math.pi/4+.27;m.face([P(.40,a-.10,.038),P(.62,a,.038),P(.40,a+.10,.038),P(.36,a,.038)],'pink2')
+        a=i*math.pi/4+.27;m.face([P(.40,a-.12,.038),P(.80,a,.038),P(.40,a+.12,.038),P(.36,a,.038)],'plinthg');m.face([P(.43,a-.06,.041),P(.72,a,.041),P(.43,a+.06,.041),P(.41,a,.041)],'white')
+    ring(.31,.345,.041,'ochre');ring(.155,.31,.040,'marble2')
+    for i in range(16):
+        a=i*math.pi/8;m.face([P(.16,a,.043),P(.235,a-.10,.043),P(.295,a,.043),P(.235,a+.10,.043)],'pink2' if i%2 else 'plinthg')
+    ring(.135,.158,.043,'ochre');ring(0.001,.135,.042,'whiteg')
+    for i in range(8): a=i*math.pi/4;m.face([P(.01,a-.4,.045),P(.07,a-.24,.045),P(.125,a,.045),P(.07,a+.24,.045)],'ochre')
+    return m
+def potplant():                                                # glazed pot with a broad-leaved plant and a few flowers
+    m=Mesh();r=random.Random(21);m.lathe([(.17,0),(.20,.02),(.19,.05),(.23,.12),(.285,.24),(.30,.36),(.275,.46),(.255,.50),(.30,.53),(.31,.56),(.29,.575),(.255,.56),(.245,.50)],28,'nagag');m.lathe([(.246,.50),(0.001,.505)],20,'bark')
+    for z,q in((.115,.232),(.40,.297)): m.lathe([(q-.004,z-.012),(q+.007,z),(q-.004,z+.012)],28,'gold')
+    for i in range(64):
+        a=i*2.399;t=i/64;l=r.uniform(.42,.62)*(1.15-.40*t);e=.25+1.05*t+r.uniform(-.12,.12);b=V(math.cos(a)*.05,math.sin(a)*.05,.52+.42*t);o=V(math.cos(a),math.sin(a),0);w=V(-math.sin(a),math.cos(a),0);P=[]
+        for k in range(6): s=k/5;c=b+o*l*s*math.cos(e*(1-.55*s))+V(0,0,l*(s*math.sin(e)-.42*s*s));h=.085*math.sin(min(1,s*1.02+.06)*math.pi)**.8*(1 if k<5 else 0);P.append([c-w*h+V(0,0,h*.35),c,c+w*h+V(0,0,h*.35)])
+        mt='greenleaf' if i%5 else 'cR';m.grid(P,[[(j,k) for j in range(3)] for k in range(6)],mt);m.grid(P,[[(j,k) for j in range(3)] for k in range(6)],mt,True)
+        if i%9==4: m.tube([b,b+V(0,0,.12)],.008,'greenleaf',5)
+    m.tube([V(0,0,.45),V(.015,.01,.98)],[.022,.012],'bark',7)
+    for i in range(7): a=i*2.4;K.blossom(m,(math.cos(a)*.16,math.sin(a)*.16,.98+.05*(i%3)),(math.cos(a),math.sin(a),.8),.055,('cP','cW','cR')[i%3],6,i)
+    return m
+def donate():                                                  # lacquered donation box with a glass top and gilt mouldings
+    m=Mesh();a,b=.36,.27;m.box(-a-.05,-b-.05,0,a+.05,b+.05,.07,'gold2')
+    for x in(-a+.03,a-.03):
+        for y in(-b+.03,b-.03): m.box(x-.03,y-.03,.07,x+.03,y+.03,1.12,'goldp')
+    m.box(-a,-b,.07,a,b,.62,'lacq');m.box(-a-.02,-b-.02,.62,a+.02,b+.02,.66,'gold')
+    for s in(-1,1): m.band(V(-a+.07,s*b,.22),V(a-.07,s*b,.22),.26,(0,s,0),'carved',.012);m.band(V(s*a,-b+.07,.22),V(s*a,b-.07,.22),.26,(s,0,0),'carved',.012)
+    r=random.Random(5)
+    for i in range(60):                                         # folded notes lying in the glass part
+        x,y=r.uniform(-a+.09,a-.09),r.uniform(-b+.07,b-.07);z=.665+.13*r.random()*(1-(x/a)**2);t=r.random()*6.28;u=V(math.cos(t),math.sin(t),r.uniform(-.2,.2))*.062;v=V(-math.sin(t),math.cos(t),r.uniform(-.2,.2))*.028;c=V(x,y,z);P=[c-u-v,c+u-v,c+u+v,c-u+v];mt=('noteg','noteb','noter')[i%3];m.face(P,mt);m.face(P[::-1],mt)
+    m.box(-a+.02,-b+.02,.66,a-.02,b-.02,1.08,'pane',bottom=False);m.box(-a-.02,-b-.02,1.08,a+.02,b+.02,1.13,'gold2');m.box(-.11,-.012,1.13,.11,.012,1.133,'black')
+    m.loft([[V(x*k,y*k,z) for x,y in((-a,-b),(a,-b),(a,b),(-a,b))] for k,z in((.92,1.13),(.80,1.17),(.42,1.19))],'gold');m.box(-.11,-.014,1.189,.11,.014,1.193,'black');return m
+def waterpots():                                               # drinking-water stand: earthen pots with cups under a little roof
+    m=Mesh();w=.98
+    for x in(-w,w):
+        for y in(-.26,.26): m.box(x-.045,y-.045,0,x+.045,y+.045,1.95,'wood')
+    m.box(-w-.1,-.36,.62,w+.1,.36,.68,'wood');m.box(-w,-.03,.22,w,.03,.30,'wood');K.hip(m,w+.36,.62,w*.75,.08,1.95,.42,'roof',2);m.box(-w-.2,-.45,1.90,w+.2,.45,1.95,'wood')
+    for x in(-.62,0,.62):
+        m.push(trans(x,.03,0));m.lathe([(.08,.68),(.15,.70),(.225,.80),(.245,.90),(.225,1.00),(.15,1.08),(.115,1.11),(.112,1.14),(.145,1.17),(.142,1.18),(.11,1.165)],26,'clay');m.lathe([(.16,1.18),(.155,1.195),(.05,1.21),(.02,1.235),(.028,1.255),(.0,1.27)],20,'wood');m.pop()
+        m.push(trans(x+.30,-.20,0));m.lathe([(.030,.68),(.034,.685),(.042,.775),(.039,.775),(.030,.69)],14,'silver');m.pop()
+    return m

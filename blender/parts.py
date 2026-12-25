@@ -248,6 +248,17 @@ def shrine(seed=0):                                         # planetary / donor 
     m.lathe([(a*u,z+b*u) for a,b in((1.15,0),(1.18,.15),(1.0,.3),(.86,.8),(.78,1.3),(.72,1.4),(.6,1.75),(.48,1.85))],18,'gold2');z+=1.85*u
     for i in range(6): r=(.48-.05*i)*u;m.lathe(ring(r,z,.2*u,.08*u),16,'gold2');z+=.24*u
     m.petals(.17,z,.18,9,'gold');m.lathe([(.13,z),(.13,z+.35),(.15,z+.5),(.09,z+.8),(.05,z+.95)],10,'gold');hti(m,z+.95,.2,1.7,10);return m
+def blossom(m,c,d,r,mat,n=7,a0=0.):                         # open flower: two rows of cupped petals round a yellow eye, facing d
+    d=unit(V(*d));c=V(*c);u=unit(np.cross(d,V(0,0,1) if abs(d[2])<.9 else V(1,0,0)));w=np.cross(d,u);at=lambda a,q,h:c+(u*math.cos(a)+w*math.sin(a))*q*r+d*h*r
+    for k,l,h in((0,1.,.22),(.5,.66,.52)):
+        for i in range(n): a=a0+(i+k)*2*math.pi/n;e=math.pi/n*1.08;A,B,C,D=at(a,.10,.02),at(a-e,l*.62,h*.6),at(a,l,h),at(a+e,l*.62,h*.6);m.face([A,B,C,D],mat);m.face([D,C,B,A],mat)
+    m.face([at(j*math.pi/3,.17,.34) for j in range(6)],'cY')
+def bouquet(m,x,y,z,s=0):                                  # vase flowers: stems, blossoms and leaves
+    r=random.Random(s*7+3);C=('cW','cY','cR','cW','cP','cY')
+    for j in range(9):
+        a=j*2.4+s;t=.10+.075*(j%3)*(j>0);h=.30-.055*(j%3)+r.uniform(-.02,.03);p=V(x+math.cos(a)*t,y+math.sin(a)*t,z+h);m.tube([V(x,y,z-.02),V(x+math.cos(a)*t*.4,y+math.sin(a)*t*.4,z+h*.55),p],.004,'cG',3);blossom(m,p,(math.cos(a)*t*4,math.sin(a)*t*4-.25,.75),r.uniform(.052,.072),C[(s+j)%6],7,r.random())
+    for j in range(7):
+        a=j*.9+s*.7;l=r.uniform(.13,.20);u=V(math.cos(a),math.sin(a),0);v=V(-math.sin(a),math.cos(a),0);b=V(x,y,z+.03);P=[b,b+u*l*.55+V(0,0,l*.75)-v*.028,b+u*l*1.1+V(0,0,l*.85),b+u*l*.55+V(0,0,l*.75)+v*.028];m.face(P,'cG');m.face(P[::-1],'cG')
 def tazaung(a,b,eave=5.,tiers=5,tower=.42,walls=False,altar=True,sp=1.6):   # pavilion, half sizes a,b
     m=Mesh();m.box(-a-.5,-b-.5,0,a+.5,b+.5,.25,'white','marble2',False);m.box(-a-.1,-b-.1,.25,a+.1,b+.1,.5,'white','marble2',False)
     nx=max(2,round(2*a/3.6));ny=max(2,round(2*b/3.6));q=.5
@@ -276,7 +287,7 @@ def tazaung(a,b,eave=5.,tiers=5,tower=.42,walls=False,altar=True,sp=1.6):   # pa
         yb=b*.62 if walls else b*.55
         if walls: Y=b*k-.17;m.face([V(-a*.46,Y,q+.6),V(a*.46,Y,q+.6),V(a*.46,Y,eave-.5),V(-a*.46,Y,eave-.5)],'greenp');m.band(V(-a*.48,Y,eave-.6),V(a*.48,Y,eave-.6),.42,(0,-1,0));[m.box(x-.16,Y-.12,q,x+.16,Y,eave-.4,'goldp') for x in(-a*.48,-a*.2,a*.2,a*.48)]
         m.box(-a*.5,yb-3.0,q,a*.5,yb-.2,q+.6,'mosaic','gold');m.box(-a*.44,yb-2.65,q+.6,a*.44,yb-.2,q+1.0,'gold2')       # the images themselves are placed by layout.py, unstretched
-        for i in range(9): x=-a*.45+a*.9*i/8;m.push(trans(x,yb-2.83,0));m.lathe([(.07,q+.6),(.075,q+.62),(.045,q+.66),(.085,q+.76),(.05,q+.86),(.075,q+.91)],12,'cW');m.pop();[m.ball((x+.085*math.cos(j*2.4+i)*(j>0),yb-2.83+.085*math.sin(j*2.4+i)*(j>0),q+1.06-.012*j),.048,('cY','cW','cR','cY','cW','cR','cW','cY')[(i+j)%8],7,5) for j in range(8)]
+        for i in range(9): x=-a*.45+a*.9*i/8;m.push(trans(x,yb-2.83,0));m.lathe([(.062,q+.6),(.066,q+.612),(.050,q+.632),(.040,q+.65),(.052,q+.672),(.072,q+.705),(.084,q+.745),(.083,q+.785),(.068,q+.825),(.048,q+.858),(.042,q+.875),(.050,q+.895),(.074,q+.918),(.070,q+.916),(.044,q+.88)],16,'whiteg');m.lathe([(.0855,q+.735),(.0870,q+.745),(.0865,q+.755)],16,'gold');m.pop();bouquet(m,x,yb-2.83,q+.90,i)
     return m
 def groof(m,w,ez,h,y0,y1,bh,cr,panel=True):                   # gabled roof running back from a decorated front
     for sx in(-1,1):
