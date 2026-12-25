@@ -78,7 +78,7 @@ def build():
         q=XY(e)
         if 'building:part' in t and len(q)<9:                  # little stupas that stand on the plinth
             x,y,a,b=obb(q);r=math.hypot(x,y);w=(a+b)
-            if 38<r<56 and 1.6<w<11: big=w>6;put('zedi',x,y,6.1,A0,*(lambda k:(k*1.12,k*1.12,k))((16.5 if big else 9.2*(w/3.6)**.5)/8))
+            if 38<r<56 and 1.6<w<11: big=w>6;put('zedi',x,y,6.1,A0,*(lambda k:(k,k,k))((17. if big else 9.6*(w/3.6)**.5)/8))
             continue
         if 'building' not in t or e['id'] in skip or t.get('building')=='roof' and rect_out(*obb(q)[:2])>5: continue
         x,y,a,b=obb(q);r=math.hypot(x,y);out=rect_out(x,y);hh=float((''.join(c for c in t.get('height','0').split(' ')[0] if c in '0123456789.') or 0))
@@ -89,8 +89,8 @@ def build():
         if r<52: continue
         m=max(a,b)
         if m<2.9:
-            if r<72: put('shrine' if rnd.random()<.72 else 'zediw' if rnd.random()<.4 else 'zedi',x,y,0,face(x,y),*(lambda k:(k,k,k*1.32))(min(1.35,max(.92,(a+b)/3.0))))
-            else: put('zedi' if rnd.random()<.7 else 'zediw',x,y,0,A0,*(lambda k:(k,k,k*1.2))(min(1.4,max(.85,(a+b)/4.2))))
+            if r<72: put('shrine' if rnd.random()<.72 else 'zediw' if rnd.random()<.4 else 'zedi',x,y,0,face(x,y),*(lambda k:(k,k,k))(min(1.35,max(.92,(a+b)/3.0))*1.08))
+            else: put('zedi' if rnd.random()<.7 else 'zediw',x,y,0,A0,*(lambda k:(k,k,k))(min(1.4,max(.85,(a+b)/4.2))*1.08))
             C.append([round(x,2),round(y,2),round(max(a,b)+.35,2)]);continue
         if r<84 and 7<m<13: put('hall',x,y,0,face(-x,-y)+math.pi,min(a,b)/9.6);B.append([x,y,face(-x,-y)+math.pi,min(a,b)*.62,min(a,b)*.62,1]);continue
         if cor(x,y,min(a,b)*.8): continue

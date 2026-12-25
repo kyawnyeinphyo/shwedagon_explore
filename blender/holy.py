@@ -115,7 +115,7 @@ def garuda():
             for i in range(n):
                 t=i/(n-1);a=math.radians(100-150*t);L=L0+(L1-L0)*math.sin(math.pi*(.15+.7*(1-t)));b=V(s*(.075+.035*(1-t)),.035+o,.40-.10*t);e=unit(V(s*math.cos(math.radians(78-118*t)),0,math.sin(math.radians(78-118*t))));w=unit(np.cross(e,V(0,1,0)));P=[];U=[]
                 for q in np.linspace(0,1,9): c=b+e*L*q+V(0,.05*q*q,0);ww=.028*max(0,math.sin((.18+.82*q)*math.pi))**.6+.0015;P.append([c-w*ww,c-V(0,.006,0),c+w*ww]);U.append([(0,q),(.5,q),(1,q)])
-                m.grid(P,U,mt);m.grid(P,U,mt,True)
+                m.grid(P,U,mt);m.grid([[v+V(0,.0012,0) for v in q] for q in P],U,mt,True)
     for i in range(7): a=(i-3)*.24;m.tube([V(0,.05,.20),V(.10*math.sin(a),.12,.13),V(.20*math.sin(a),.15,.05)],[.02,.024,.006],'gold',8)      # tail
     with m.at(0,-.015,0): m.lathe([(.050,.555),(.056,.565),(.044,.580),(.040,.600),(.028,.625),(.012,.660),(.001,.700)],24,'gold');m.petals(.046,.560,.045,12,'gold')
     m.lathe([(.060,.222),(.082,.232),(.078,.250),(.064,.258)],28,'gold');m.lathe([(.052,.425),(.066,.432),(.056,.446)],28,'gold');return m

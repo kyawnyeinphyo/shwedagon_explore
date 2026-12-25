@@ -2,9 +2,61 @@ import bpy, sys, os, math, random, time, numpy as np
 H=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,H)
 from geo import *; import parts as K, layout as Y, flora as F
 CARDS={'fret','fretr','fretw','lattice','leaf','palmleaf','palmdry','palmcard'}
+def twosided(m):
+    """A sheet given with both its sides would lose one of them when corners are welded: set the second side back by 3 mm."""
+    seen=set()
+    for f,mt in zip(m.f,m.m):
+        if mt in CARDS: continue
+        k=tuple(sorted(tuple(np.round(m.v[i],4)) for i in f))
+        if k not in seen: seen.add(k);continue
+        P=[np.asarray(m.v[i],float) for i in f];n=sum(np.cross(P[i]-P[0],P[(i+1)%len(P)]-P[0]) for i in range(1,len(P)-1));n=n/(np.linalg.norm(n) or 1)
+        for i,p in zip(f,P): m.v[i]=p+n*.003
+def heal(bm,names,cards):
+    """Closes hairline cracks (a corner of one face lying on the edge of its neighbour) and turns inside-out solids the right way round."""
+    import bmesh;from mathutils.kdtree import KDTree
+    skip={i for i,k in enumerate(names) if k in cards or k in('person','cW','cO','cY','cG','greenleaf')}
+    flat={i for i,k in enumerate(names) if k in('asphalt','water','grass','pave','roof','wood','tin')}      # already the right way up where they are made
+    for _ in range(2):
+        E=[e for e in bm.edges if len(e.link_faces)==1 and e.link_faces[0].material_index not in skip and e.calc_length()>.004];B=list({v for e in bm.edges if len(e.link_faces)==1 and e.link_faces[0].material_index not in skip for v in e.verts})
+        if not B: break
+        T=KDTree(len(B));[T.insert(v.co,i) for i,v in enumerate(B)];T.balance();P=[v.co.copy() for v in B];jobs=[]
+        for e in E:
+            a,b=e.verts;p=a.co.copy();d=b.co-p;L=d.length;C=[]
+            for c,i,_r in T.find_range(p+d*.5,L/2+.001):
+                t=(c-p).dot(d)/(L*L)
+                if .002<t*L<L-.002 and (c-p-d*t).length<.0008: C.append(t)
+            if C: jobs.append((e,a,sorted(set(round(t,6) for t in C))))
+        new=[]
+        for e,a,C in jobs:
+            t0=0.
+            for t in C:
+                if (t-t0)*1.<1e-5: continue
+                e2,v=bmesh.utils.edge_split(e,a,(t-t0)/(1-t0));new.append(v);t0=t
+                e=next(x for x in v.link_edges if a not in x.verts);a=v
+        if not jobs: break
+        bmesh.ops.remove_doubles(bm,verts=list(set(new)|{v for v in B if v.is_valid}),dist=.0009)
+    bm.normal_update();bm.faces.ensure_lookup_table();seen=set();flip=[]
+    for f0 in bm.faces:                                          # solid by solid
+        if f0.index in seen: continue
+        st=[f0];seen.add(f0.index);S=[]
+        while st:
+            f=st.pop();S.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in seen: seen.add(g.index);st.append(g)
+        if S[0].material_index in skip: continue
+        es={e for f in S for e in f.edges};op=sum(len(e.link_faces)==1 for e in es);bad=[e for e in es if len(e.link_faces)==2 and not e.is_contiguous]
+        if bad and not flat&{f.material_index for f in S} and all(len(e.link_faces)<3 for e in es):
+            N=[f.normal.copy()*f.calc_area() for f in S];bmesh.ops.recalc_face_normals(bm,faces=S)
+            if sum(n.dot(f.normal) for n,f in zip(N,S))<0: bmesh.ops.reverse_faces(bm,faces=S)      # keep the side most of it had
+        if op: continue                                          # a pond, a bowl or a floor may well look inwards
+        c=sum((f.calc_center_median()*f.calc_area() for f in S),S[0].normal*0)/(sum(f.calc_area() for f in S) or 1);v=sum((f.calc_center_median()-c).dot(f.normal)*f.calc_area() for f in S)
+        if v<-.002*sum(f.calc_area() for f in S)**1.5: flip+=S
+    if flip: bmesh.ops.reverse_faces(bm,faces=flip)
+    print('healed; turned',len(flip),'faces',sorted({names[f.material_index] for f in flip}))
 def to_obj(name,m,lim=2.2,angle=38,nolim=()):
     """Mesh -> Blender object; long quads are split so vertex AO has somewhere to live."""
-    vs=list(m.v);fs=[];ms=[];uv=[];c=0;names=sorted(set(m.m));ix={k:i for i,k in enumerate(names)}
+    twosided(m);vs=list(m.v);fs=[];ms=[];uv=[];c=0;names=sorted(set(m.m));ix={k:i for i,k in enumerate(names)}
     for f,mt in zip(m.f,m.m):
         U=m.uv[c:c+len(f)];c+=len(f)
         if len(f)==4 and lim and mt not in CARDS and mt not in ('grass','asphalt','pave'):
@@ -22,8 +74,14 @@ def to_obj(name,m,lim=2.2,angle=38,nolim=()):
     for k in names: me.materials.append(bpy.data.materials.get(k) or bpy.data.materials.new(k))
     me.polygons.foreach_set('material_index',ms);l=me.uv_layers.new(name='UVMap');l.data.foreach_set('uv',np.array(uv,np.float32).ravel())
     if hasattr(m,'uv2'): l=me.uv_layers.new(name='UV2');l.data.foreach_set('uv',np.array(m.uv2,np.float32).ravel())
-    import bmesh;bm=bmesh.new();bm.from_mesh(me);bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=.0004);bmesh.ops.dissolve_degenerate(bm,edges=bm.edges,dist=.0002);bm.to_mesh(me);bm.free()
+    import bmesh;bm=bmesh.new();bm.from_mesh(me);bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=.0004);bmesh.ops.dissolve_degenerate(bm,edges=bm.edges,dist=.0002);heal(bm,names,CARDS);bm.to_mesh(me);bm.free()
     me.shade_smooth();me.set_sharp_from_angle(angle=math.radians(angle))
+    soft={i for i,k in enumerate(names) if k in('bskin','brobe','bhair')}
+    if soft and angle<180:                                       # skin and robe of the images are one smooth surface: no hard lines across it
+        bm=bmesh.new();bm.from_mesh(me)
+        for e in bm.edges:
+            if len(e.link_faces)==2 and all(f.material_index in soft for f in e.link_faces) and e.calc_face_angle(0)<1.35: e.smooth=True
+        bm.to_mesh(me);bm.free()
     ob=bpy.data.objects.new(name,me);bpy.context.scene.collection.objects.link(ob);return ob
 def bake(ob,others=(),floor=None,samples=48,dist=6.,smooth=True,lift=0):    # lift: how light the darkest corner stays
     sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.samples=samples;sc.render.threads_mode='FIXED';sc.render.threads=int(os.environ.get('THR','4'))
@@ -153,7 +211,7 @@ def topporch():
         for sx in(-1,1):
             A=[V(sx*w,0,z),V(sx*w,y1,z),V(0,y1,z+h),V(0,0,z+h)];U=[(p[1],abs(p[0])*1.3) for p in A]
             if sx<0: A=A[::-1];U=U[::-1]
-            m.face(A,'roof',U);m.face([p-V(0,0,.12) for p in A][::-1],'wood');e=V(sx*w,0,z-.1);m.band(e,e+V(0,y1,0),.36,(sx,0,0));m.crest(e+V(0,0,.32),e+V(0,y1,.32),.66,(sx,0,0))
+            K.slab(m,A,U,.12);e=V(sx*w,0,z-.1);m.band(e,e+V(0,y1,0),.36,(sx,0,0));m.crest(e+V(0,0,.32),e+V(0,y1,.32),.66,(sx,0,0))
         K.gablefront(m,w,h,y1,z,b,c,dirn=1);m.crest(V(0,0,z+h),V(0,y1,z+h),.7,(1,0,0))
     ro(6.8,5.2,4.2,13.2,.55,.85);ro(5.8,7.6,3.9,9.8,.5,.8);m.face([V(-7,0,0),V(7,0,0),V(7,13,0),V(-7,13,0)],'marble2') if False else None
     with m.at(0,5.2,10.2): m.box(-1.5,-1.5,-.8,1.5,1.5,.5,'lacq');K.pyatthat(m,2.3,5,z=.5,spire=1.9)
@@ -230,7 +288,7 @@ def naungbase(m,a,b,x0=14.2,x1=17.8,n=16,tr=.32,H=3.2):       # raised court of 
             if i==k: break
             g=P+t*(L*(i+.5)/k);w=t*(L/k/2-.55);z=lambda h:V(0,0,h);bar((g-w)[:2],(g+w)[:2],o,.86,.93,.05,'gold2');bar((g-w)[:2],(g+w)[:2],o,2.13,2.20,.05,'gold2')
             for s in(-1,1): h=g+w*s;bar((h-t*.035)[:2],(h+t*.035)[:2],o,.86,2.20,.05,'gold2')
-    for x in(x0-.3,x1+.3): m.box(x-.36,-b-.5,0,x+.36,-b+.02,3.5,'white');m.box(x-.44,-b-.58,3.5,x+.44,-b+.06,3.66,'white');m.add(K.zedi(1.7,False,n=14),trans(x,-b-.24,3.66)@scale(.62,.62,1))
+    for x in(x0-.3,x1+.3): m.box(x-.36,-b-.5,0,x+.36,-b+.02,3.5,'white');m.box(x-.44,-b-.58,3.5,x+.44,-b+.06,3.66,'white');m.add(K.zedi(1.7,False,n=14),trans(x,-b-.24,3.66)@scale(.95))
 def site():
     """Terrain, terrace floor, forecourt, road, distant town."""
     I,C,B,town,naung=Y.build();obs=[];m=Mesh();s=8;xs=np.arange(-640,641,s);ys=np.arange(-760,601,s)
@@ -271,7 +329,7 @@ def site():
         for i in range(n): z=-.17*i-.03;yy=-5.6-.36*i;m.box(-hw,yy-.36,-2.6,hw,yy,z-.17,'stepw',bottom=False)
         for sx in(-1,1):
             m.box(sx*hb-.4,-10.2,-2.6,sx*hb+.4,-5.6,.75,'white');m.box(sx*hb-.55,-10.6,-2.6,sx*hb+.55,-9.7,1.2,'white')
-            m.add(K.zedi(1.5,True,n=10),trans(sx*hb,-10.15,1.2)@scale(1.2,1.2,1))
+            m.add(K.zedi(1.5,True,n=10),trans(sx*hb,-10.15,1.2)@scale(1.25))
             for i in range(int((17.2-hw-1.1)/1.8)):
                 a=sx*(hw+1.1+i*1.8)
                 if S.key=='W' and abs(a)<13: continue

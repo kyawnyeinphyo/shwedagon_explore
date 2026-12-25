@@ -5,9 +5,9 @@ def ring(r,z,h,b): return [(r,z),(r+b*.7,z+h*.15),(r+b,z+h*.5),(r+b*.7,z+h*.85),
 def hti(m,z,r,h,n=16):                                     # crown: open umbrella tiers, vane, diamond bud
     for i in range(6):
         t=i/6;q=r*(1-t*.80);zz=z+h*.42*t
-        m.lathe([(q*.72,zz+h*.075),(q,zz+h*.012),(q*1.05,zz),(q*.97,zz-h*.008)],n,'gold');m.petals(q*1.0,zz+h*.004,h*.05*(1-t*.5),n if i<3 else n//2,'gold',down=True,out=.2)
+        m.lathe([(q*.62,zz+h*.004),(q*.97,zz-h*.008),(q*1.05,zz),(q,zz+h*.012),(q*.72,zz+h*.075)],n,'gold');m.petals(q*1.0,zz+h*.004,h*.05*(1-t*.5),n if i<3 else n//2,'gold',down=True,out=.2)
     m.lathe([(r*.55,z-h*.02),(r*.30,z+h*.2),(r*.16,z+h*.42),(r*.10,z+h*.5),(r*.16,z+h*.53),(r*.05,z+h*.57),(r*.035,z+h*.94)],8,'gold')
-    m.face([V(0,0,z+h*.76),V(r*.55,0,z+h*.77),V(r*.70,0,z+h*.82),V(r*.4,0,z+h*.83),V(0,0,z+h*.81)],'gold2');m.ball((0,0,z+h*.965),r*.10,'gold',6,4)
+    vane=[V(0,0,z+h*.76),V(r*.55,0,z+h*.77),V(r*.70,0,z+h*.82),V(r*.4,0,z+h*.83),V(0,0,z+h*.81)];m.face(vane,'gold2');m.face(vane[::-1],'gold2');m.ball((0,0,z+h*.965),r*.10,'gold',6,4)
 def stupa(plinth,pacc):
     m=Mesh();G='plate'
     P0=[V(x,y,0) for x,y in plinth];c=lambda k,z:at_z(plinth,k,z)
@@ -81,15 +81,32 @@ def stupa(plinth,pacc):
     for i in range(6): m.lathe(ring(.74-.09*i,zz+3.3+.72*i,.3,.16),16,'gold')
     m.face([V(.05,0,T-3.0),V(1.2,0,T-2.9),V(1.75,0,T-2.35),V(1.1,0,T-2.2),V(.05,0,T-2.4)],'gold2');m.lathe(ring(.1,T-1.6,.35,.18),8,'gold');m.ball((0,0,T-.33),.33,'gold',10,7)
     return m
-def zedi(H=8.,white=False,seed=0,n=20):                     # small stupa
-    m=Mesh();u=H/10;B='white' if white else 'gold2';p=redent(1.55*u,3,.13);z=0
-    for k0,h in((1,.55),(.88,.5),(.76,.45)):
-        f=lambda k,q:at_z(p,k,q);m.loft([f(k0,z),f(k0,z+h*u*.3),f(k0-.05,z+h*u*.4),f(k0-.05,z+h*u*.7),f(k0-.01,z+h*u*.8),f(k0-.01,z+h*u),f(k0-.12,z+h*u)],B);z+=h*u
-    for r in(1.12,1.0): m.lathe([(r*u,z),(r*u,z+.18*u),((r-.07)*u,z+.22*u),((r-.1)*u,z+.32*u)],8,B,phase=math.pi/8);z+=.32*u
-    m.lathe([(a*u,z+b*u) for a,b in((.95,0),(.97,.1),(.86,.2),(.74,.6),(.68,1.0),(.70,1.05),(.66,1.12),(.62,1.5),(.52,1.72),(.42,1.8))],n,B);z+=1.8*u
-    for i in range(6): r=(.46-.045*i)*u;m.lathe(ring(r-.03*u,z,.2*u,.07*u),n,B);z+=.21*u
-    m.petals(.2*u,z+.28*u,.26*u,10,'gold',down=True);m.lathe(ring(.19*u,z+.27*u,.1*u,.05*u),12,'gold');m.petals(.18*u,z+.36*u,.24*u,10,'gold')
-    m.lathe([(a*u,z+b*u) for a,b in((.18,0),(.18,.6),(.21,.85),(.19,1.1),(.12,1.5),(.08,1.75))],12,'gold');z+=1.75*u;hti(m,z,.27*u,H-z,12);return m
+def bellspire(m,z,u,H,n,B):                                 # bell to diamond bud in the proportions of the great stupa; u: radius of the bell mouth, H: height
+    L=lambda P,k=n,mt=B:m.lathe([(a*u,z+b*H) for a,b in P],k,mt)
+    L([(1.02,0),(1.05,.006),(1.05,.014),(1.0,.022),(.935,.040),(.880,.066),(.838,.100),(.812,.135),(.800,.152)]);L([(.800,.152),(.836,.156),(.846,.164),(.836,.172),(.796,.176)])                # flared mouth, waist band
+    L([(.796,.176),(.776,.200),(.744,.226),(.690,.250),(.612,.270),(.545,.280)])
+    for i in range(8):                                      # hanging leaves on the shoulder
+        a=i*math.pi/4;c,q=math.cos(a),math.sin(a);P=[]
+        for t in(0,.35,.7,1): b=.262-.066*t;r=(float(np.interp(b,[.176,.200,.226,.250,.270],[.796,.776,.744,.690,.612]))+.012)*u;w=u*.17*math.sin((.30+.70*t)*math.pi)**.8+.002;P.append([V((r+e*0+.018*u*(1-abs(e)))*c-e*w*q,(r+.018*u*(1-abs(e)))*q+e*w*c,z+b*H) for e in(-1,0,1)])
+        m.grid(P,[[(e*.1,t*.1) for e in range(3)] for t in range(4)],'gold',True)
+    b0=.280
+    for i in range(7):                                       # ringed cone
+        r=.520-.040*i;h=.0265-.0012*i;L([(r-.03,b0),(r+.012,b0+h*.18),(r+.026,b0+h*.5),(r+.010,b0+h*.82),(r-.045,b0+h)]);b0+=h
+    L([(.235,b0),(.262,b0+.010),(.232,b0+.045),(.216,b0+.060),(.225,b0+.066),(.216,b0+.072),(.205,b0+.110)],max(12,n//2),'gold')
+    m.petals(.226*u,z+(b0+.056)*H,.044*H,10,'gold',down=True,out=.30);m.lathe(ring(.212*u,z+(b0+.055)*H,.014*H,.045*u),max(12,n//2),'gold');m.petals(.210*u,z+(b0+.072)*H,.040*H,10,'gold',out=.30);b0+=.108
+    L([(.150,b0),(.196,b0+.020),(.212,b0+.046),(.205,b0+.072),(.172,b0+.104),(.132,b0+.132),(.102,b0+.156)],max(12,n//2),'gold');b0+=.150      # banana bud
+    hti(m,z+(b0+.006)*H,.235*u,(1-b0-.006)*H,12)
+def zedi(H=8.,white=False,seed=0,n=20):                     # small stupa: three redented terraces, an octagon, two rings, then the bell and spire
+    m=Mesh();u=H/10;B='white' if white else 'gold2';p=redent(1.52*u,3,.13);z=0
+    for k0,k1,h in((1,.875,.80),(.865,.745,.72),(.735,.640,.62)):
+        d=k0-k1;h*=u;f=lambda a,q:at_z(p,k0-a*d,z+q*h)
+        m.loft([f(0,0),f(0,.13),f(.12,.17),f(.30,.24),f(.30,.30),f(.62,.36),f(.62,.62),f(.36,.68),f(.36,.76),f(.10,.82),f(.10,.95),f(.22,1),f(1.06,1)],B)
+        for x in(-1,1):
+            for y in(-1,1): m.push(trans(x*1.52*u*(k0-.34*d)*.80,y*1.52*u*(k0-.34*d)*.80,z+h));m.lathe([(.075*u,0),(.085*u,.03*u),(.050*u,.08*u),(.062*u,.12*u),(.030*u,.24*u),(.002,.36*u)],8,B);m.pop()
+        z+=h
+    for r,h in((1.10,.24),(1.02,.22)): m.lathe([(r*u,z),(r*u,z+.30*h*u),((r-.05)*u,z+.38*h*u),((r-.05)*u,z+.66*h*u),(r*u-.012*u,z+.74*h*u),(r*u-.012*u,z+h*u),((r-.12)*u,z+h*u)],8,B,phase=math.pi/8);z+=h*u
+    for r in(.965,.925): m.lathe([(r*u,z),((r+.012)*u,z+.05*u),((r-.03)*u,z+.08*u),((r-.03)*u,z+.12*u),((r-.075)*u,z+.15*u)],n,B);z+=.15*u
+    m.lathe([(.90*u,z-.01*u),(.60*u,z-.005*u)],n,B);bellspire(m,z-.01*u,.86*u,H-z+.01*u,n,B);return m
 def buddha(k=1.): return __import__('image').buddha(k,.03 if __import__('geo').DETAIL==1 else .22)       # sculpted in image.py
 def rosette(m,y,z,r,dirn):
     with m.push(trans(0,y,z)@np.array([[1,0,0,0],[0,0,dirn,0],[0,1,0,0],[0,0,0,1.]])): m.petals(r*.35,.02,r*.5,10,'gold',out=1.3);m.petals(r*.12,.05,r*.4,8,'gold',out=1.0);m.ball((0,0,.05),r*.2,'gold',8,5)
@@ -109,8 +126,11 @@ def gablefront(m,w,h,y,z,bh=.5,cr=.7,panel=True,dirn=-1):   # bargeboards + flam
         m.horn(a+V(np.sign(a[0])*.1,dirn*.07,bh*.4),(np.sign(a[0]),0),cr*1.7)
     m.horn(A+V(0,dirn*.07,bh*.6),(.01,0),cr*2.3,lean=.02);m.ball(A+V(0,dirn*.12,bh*.55),(bh*.6,.12,bh*.7),'gold',10,6)
     if panel:
-        q=[L+V(.1,-dirn*.12,0),R+V(-.1,-dirn*.12,0),A+V(0,-dirn*.12,0)];m.face(q if dirn<0 else q[::-1],'wood');q=[V(-w*.80,y-dirn*.08,z+bh*.75),V(w*.80,y-dirn*.08,z+bh*.75),V(0,y-dirn*.08,z+h*.90)];m.face(q if dirn<0 else q[::-1],'carved',[(p[0]/2.2*(1 if dirn<0 else -1),p[2]/2.2) for p in(q if dirn<0 else q[::-1])])
+        q=[L+V(.1,-dirn*.12,0),R+V(-.1,-dirn*.12,0),A+V(0,-dirn*.12,0)];m.face(q,'wood');m.face(q[::-1],'wood');q=[V(-w*.80,y-dirn*.08,z+bh*.75),V(w*.80,y-dirn*.08,z+bh*.75),V(0,y-dirn*.08,z+h*.90)];m.face(q if dirn<0 else q[::-1],'carved',[(p[0]/2.2*(1 if dirn<0 else -1),p[2]/2.2) for p in(q if dirn<0 else q[::-1])])
         m.band(L+V(.2,0,0),R+V(-.2,0,0),bh*.7,o,'carved',.05);rosette(m,y+dirn*.03,z+h*.44,h*.17,dirn) if h<2.4 else deva(m,y+dirn*.12,z+bh*.7,h*.52)
+def slab(m,A,U,th=.14):                                     # roof slope with a wooden underside and closed edges; A looks outwards
+    B=[p-V(0,0,th) for p in A];m.face(A,'roof',U);m.face(B[::-1],'wood')
+    for i in range(len(A)): j=(i+1)%len(A);m.face([B[i],B[j],A[j],A[i]],'wood')
 def hip(m,a,b,a2,b2,z,h,mat='roof',seg=3):                   # concave hipped roof, half sizes
     f=lambda t:(1-t)**1.25
     P=[]
@@ -119,7 +139,8 @@ def hip(m,a,b,a2,b2,z,h,mat='roof',seg=3):                   # concave hipped ro
         (x,y,q),(X,Y,Q)=P[i],P[i+1]
         for A in([V(-x,-y,q),V(x,-y,q),V(X,-Y,Q),V(-X,-Y,Q)],[V(x,y,q),V(-x,y,q),V(-X,Y,Q),V(X,Y,Q)]): m.face(A,mat,[(p[0],p[2]*1.4) for p in A])
         for A in([V(x,-y,q),V(x,y,q),V(X,Y,Q),V(X,-Y,Q)],[V(-x,y,q),V(-x,-y,q),V(-X,-Y,Q),V(-X,Y,Q)]): m.face(A,mat,[(p[1],p[2]*1.4) for p in A])
-    m.face([V(-a,b,z-.02),V(a,b,z-.02),V(a,-b,z-.02),V(-a,-b,z-.02)],'wood')
+    m.face([V(-a,b,z-.02),V(a,b,z-.02),V(a,-b,z-.02),V(-a,-b,z-.02)],'wood');X,Y,Q=P[-1]
+    if min(X,Y)>.01: m.face([V(-X,-Y,Q),V(X,-Y,Q),V(X,Y,Q),V(-X,Y,Q)],mat)   # closed on top
 def eaves(m,a,b,z,h,cr,corner=True):
     for p,q,o in((V(-a,-b,z),V(a,-b,z),(0,-1,0)),(V(a,-b,z),V(a,b,z),(1,0,0)),(V(a,b,z),V(-a,b,z),(0,1,0)),(V(-a,b,z),V(-a,-b,z),(-1,0,0))):
         m.band(p,q,h,o,'carved',.07);m.crest(p+V(0,0,h*.9),q+V(0,0,h*.9),cr,o)
@@ -194,13 +215,13 @@ def bay(seed=1,aisle=11.,nave=5.2,west=False):
             # aisle roof
             A=[V(sx*(W+1.3),y1-.5,4.0+k),V(sx*(W+1.3),y0,4.0+k),V(sx*(nave+.2),y0,7.45+k),V(sx*(nave+.2),y1-.5,7.45+k)];U=[(p[1],abs(p[0])*1.2) for p in A]
             if sx<0: A=A[::-1];U=U[::-1]
-            m.face(A,'roof',U);m.face([p-V(0,0,.12) for p in A][::-1],'wood');o=(sx,0,0)
+            slab(m,A,U,.12);o=(sx,0,0)
             e=V(sx*(W+1.3),0,3.85+k);m.band(e+V(0,y1-.5,0),e+V(0,y0,0),.36,o);m.crest(e+V(0,y1-.5,.32),e+V(0,y0,.32),.62,o)
             p,q=V(sx*(W+1.4),y1-.5,3.95+k),V(sx*(nave+.4),y1-.5,7.5+k);t=unit(q-p);up=V(-t[2],0,t[0]) if t[0]>0 else V(t[2],0,-t[0]);m.band(p,q,.42,(0,-1,0),'carved',.12,up);m.crest(p+up*.4,q+up*.4,.72,(0,-1,0),up);m.horn(p+V(0,-.05,.2),(sx,0),1.5)
             # nave roof
             A=[V(sx*6.3,y1-.7,8.6+k),V(sx*6.3,y0,8.6+k),V(0,y0,12.2+k),V(0,y1-.7,12.2+k)];U=[(p[1],abs(p[0])*1.2) for p in A]
             if sx<0: A=A[::-1];U=U[::-1]
-            m.face(A,'roof',U);m.face([p-V(0,0,.12) for p in A][::-1],'wood')
+            slab(m,A,U,.12)
             e=V(sx*6.3,0,8.45+k);m.band(e+V(0,y1-.7,0),e+V(0,y0,0),.36,o);m.crest(e+V(0,y1-.7,.32),e+V(0,y0,.32),.62,o)
         gablefront(m,6.3,3.6,y1-.7,8.6+k,.5,.8);m.crest(V(0,y1-.7,12.2+k),V(0,y0,12.2+k),.7,(1,0,0))
         for c in range(3): y=y0-S*(c+.5)/3;m.box(-nave,y-.12,8.75+k,nave,y+.12,9.05+k,'wood')
@@ -244,10 +265,7 @@ def shrine(seed=0):                                         # planetary / donor 
     m.box(-1.45,-1.45,3.45,1.45,1.45,3.75,'gold2');m.add(buddha(.92),trans(0,-.75,1.0))
     z=3.75
     for a,b,h in((.92,.80,.5),(.76,.64,.5),(.60,.50,.45)): m.loft([at_z(p,a,z),at_z(p,a,z+h*.45),at_z(p,b,z+h*.6),at_z(p,b,z+h)],'gold2');[m.horn(V(x*a*1.25,y*a*1.25,z+h*.4),(x,y),.6) for x in(-1,1) for y in(-1,1)];z+=h
-    u=.62
-    m.lathe([(a*u,z+b*u) for a,b in((1.15,0),(1.18,.15),(1.0,.3),(.86,.8),(.78,1.3),(.72,1.4),(.6,1.75),(.48,1.85))],18,'gold2');z+=1.85*u
-    for i in range(6): r=(.48-.05*i)*u;m.lathe(ring(r,z,.2*u,.08*u),16,'gold2');z+=.24*u
-    m.petals(.17,z,.18,9,'gold');m.lathe([(.13,z),(.13,z+.35),(.15,z+.5),(.09,z+.8),(.05,z+.95)],10,'gold');hti(m,z+.95,.2,1.7,10);return m
+    m.lathe([(.80,z-.02),(.80,z+.10),(.75,z+.14),(.75,z+.20),(.70,z+.23),(.30,z+.23)],18,'gold2');bellspire(m,z+.22,.62,4.3,18,'gold2');return m
 def blossom(m,c,d,r,mat,n=7,a0=0.):                         # open flower: two rows of cupped petals round a yellow eye, facing d
     d=unit(V(*d));c=V(*c);u=unit(np.cross(d,V(0,0,1) if abs(d[2])<.9 else V(1,0,0)));w=np.cross(d,u);at=lambda a,q,h:c+(u*math.cos(a)+w*math.sin(a))*q*r+d*h*r
     for k,l,h in((0,1.,.22),(.5,.66,.52)):
@@ -293,7 +311,7 @@ def groof(m,w,ez,h,y0,y1,bh,cr,panel=True):                   # gabled roof runn
     for sx in(-1,1):
         A=[V(sx*w,y0,ez),V(sx*w,y1,ez),V(0,y1,ez+h),V(0,y0,ez+h)];U=[(p[1],abs(p[0])*1.3) for p in A]
         if sx<0: A=A[::-1];U=U[::-1]
-        m.face(A,'roof',U);m.face([p-V(0,0,.14) for p in A][::-1],'wood');e=V(sx*w,0,ez-.1);m.band(e+V(0,y0,0),e+V(0,y1,0),.4,(sx,0,0));m.crest(e+V(0,y0,.36),e+V(0,y1,.36),.72,(sx,0,0))
+        slab(m,A,U);e=V(sx*w,0,ez-.1);m.band(e+V(0,y0,0),e+V(0,y1,0),.4,(sx,0,0));m.crest(e+V(0,y0,.36),e+V(0,y1,.36),.72,(sx,0,0))
     gablefront(m,w,h,y0,ez,bh,cr,panel);m.crest(V(0,y0,ez+h),V(0,y1,ez+h),.8,(1,0,0))
 def core(m,D=27,wall='white',shaft='goldp',green=False,towers=True,upper=True):
     """Hall behind every gate front: y 5.9 .. D."""
@@ -303,7 +321,7 @@ def core(m,D=27,wall='white',shaft='goldp',green=False,towers=True,upper=True):
         for y in range(int((D-8.6)/4.6)): P=[V(s*10.83,8+y*4.6,1.5),V(s*10.83,10.6+y*4.6,1.5),V(s*10.83,10.6+y*4.6,4.4),V(s*10.83,8+y*4.6,4.4)];m.face(P if s>0 else P[::-1],'lattb')
         with m.at(s*8.1,(D+5.8)/2,0):
             q=(D-4.2)/2
-            hip(m,4.6,q,2.6,q-2.4,5.9,2.3);eaves(m,4.6,q,5.8,.4,.75);gablefront(m,2.6,2.7,-q-.2,6.0,.4,.7)
+            hip(m,4.6,q,*((2.6,q-2.4,5.9,2.3) if upper else (.05,q-4.0,5.9,3.3)));eaves(m,4.6,q,5.8,.4,.75);gablefront(m,2.6,2.7,-q-.2,6.0,.4,.7)
             if upper: m.box(-2.6,-q+2.4,7.9,2.6,q-2.4,9.1,'lattb',bottom=False);hip(m,3.5,q-1.6,1.4,q-4.4,9.0,1.9);eaves(m,3.5,q-1.6,8.9,.34,.62);gablefront(m,2.0,2.1,-q+1.4,9.1,.34,.6)
             if towers:
                 for yy,e in((-5.5,1.55),(4.5,1.35)):
@@ -341,7 +359,7 @@ def gateE():
     for s in(-1,1):
         p,q=V(s*a[0],y0,a[2]),V(s*b[0],y0,b[2]);t=unit(q-p);up=V(-t[2],0,t[0]) if t[0]>0 else V(t[2],0,-t[0]);m.band(p,q,.62,(0,-1,0),'carved',.16,up);m.crest(p+up*.58,q+up*.58,.8,(0,-1,0),up);m.horn(p+V(s*.1,-.05,.3),(s,0),1.7)
         m.band(p-V(0,-.25,.32),q-V(0,-.25,.32),.34,(0,-1,0),'carved',.08,up)
-        A=[p,V(p[0],7.,p[2]),V(q[0],7.,q[2]),q];A=A if s>0 else A[::-1];m.face(A,'roof',[(v[1],abs(v[0])*1.2) for v in A]);m.face([v-V(0,0,.14) for v in A][::-1],'wood');e=V(p[0],0,p[2]-.1);m.band(e+V(0,y0,0),e+V(0,7,0),.36,(s,0,0));m.crest(e+V(0,y0,.33),e+V(0,7,.33),.62,(s,0,0))
+        A=[p,V(p[0],7.,p[2]),V(q[0],7.,q[2]),q];A=A if s>0 else A[::-1];slab(m,A,[(v[1],abs(v[0])*1.2) for v in A]);e=V(p[0],0,p[2]-.1);m.band(e+V(0,y0,0),e+V(0,7,0),.36,(s,0,0));m.crest(e+V(0,y0,.33),e+V(0,7,.33),.62,(s,0,0))
         m.box(min(s*2.05,s*2.35),y0+.1,5.9,max(s*2.05,s*2.35),y0+.4,7.1,'gold')
         m.horn(V(s*3.2,y0,5.3),(s,0),1.3)
     m.band(V(-1.3,y0,5.72),V(1.3,y0,5.72),.62,(0,-1,0),'carved',.16);m.box(-2.4,y0+.3,5.7,2.4,6,7.2,'wood')
@@ -441,7 +459,7 @@ def groofb(m,w,ez,h,y0,y1):                                  # roof slopes and e
     for sx in(-1,1):
         a,b=min(y0,y1),max(y0,y1);A=[V(sx*w,a,ez),V(sx*w,b,ez),V(0,b,ez+h),V(0,a,ez+h)];U=[(p[1],abs(p[0])*1.3) for p in A]
         if sx<0: A=A[::-1];U=U[::-1]
-        m.face(A,'roof',U);m.face([p-V(0,0,.14) for p in A][::-1],'wood');e=V(sx*w,0,ez-.1);m.band(e+V(0,a,0),e+V(0,b,0),.4,(sx,0,0));m.crest(e+V(0,a,.36),e+V(0,b,.36),.72,(sx,0,0))
+        slab(m,A,U);e=V(sx*w,0,ez-.1);m.band(e+V(0,a,0),e+V(0,b,0),.4,(sx,0,0));m.crest(e+V(0,a,.36),e+V(0,b,.36),.72,(sx,0,0))
     m.crest(V(0,min(y0,y1),ez+h),V(0,max(y0,y1),ez+h),.8,(1,0,0))
 def archwall(m,x0,x1,top,xc,w,zs,za,y,mat,dep=.7,z0=0,n=12):   # wall in the plane y, facing -y, with a pointed arch opening
     A=lambda x:zs+(za-zs)*(1-min(1,abs(x-xc)/w)**1.7)
@@ -513,7 +531,7 @@ def gate():
         for sx in(-1,1):
             A=[V(sx*w,y0,ez),V(sx*w,y1,ez),V(0,y1,ez+h),V(0,y0,ez+h)];U=[(p[1],abs(p[0])*1.3) for p in A]
             if sx<0: A=A[::-1];U=U[::-1]
-            m.face(A,'roof',U);m.face([p-V(0,0,.14) for p in A][::-1],'wood');e=V(sx*w,0,ez-.1);m.band(e+V(0,y0,0),e+V(0,y1,0),.4,(sx,0,0));m.crest(e+V(0,y0,.36),e+V(0,y1,.36),.72,(sx,0,0))
+            slab(m,A,U);e=V(sx*w,0,ez-.1);m.band(e+V(0,y0,0),e+V(0,y1,0),.4,(sx,0,0));m.crest(e+V(0,y0,.36),e+V(0,y1,.36),.72,(sx,0,0))
         gablefront(m,w,h,y0,ez,bh,cr);m.crest(V(0,y0,ez+h),V(0,y1,ez+h),.8,(1,0,0))
     groof(7.0,4.7,5.0,-1.4,5.5,.72,1.05);groof(6.0,7.1,4.5,1.6,9,.62,.95);groof(5.0,9.6,3.8,4.4,12,.55,.85)
     # main hall walls and wings

@@ -31,8 +31,10 @@ class Mesh:
                 if flip: q=q[::-1]
                 s.face([P[a][b] for a,b in q],mat,[U[a][b] for a,b in q])
     def add(s,o,M=None):
-        M=s.M[-1]@(M if M is not None else np.eye(4));i=len(s.v);A=np.array(o.v)@M[:3,:3].T+M[:3,3];s.v.extend(A)
-        s.f.extend([[k+i for k in f] for f in o.f]);s.m.extend(o.m);s.uv.extend(o.uv)
+        M=s.M[-1]@(M if M is not None else np.eye(4));i=len(s.v);A=np.array(o.v)@M[:3,:3].T+M[:3,3];s.v.extend(A);s.m.extend(o.m)
+        if np.linalg.det(M[:3,:3])>=0: s.f.extend([[k+i for k in f] for f in o.f]);s.uv.extend(o.uv);return
+        c=0                                             # mirrored: turn the faces round so they still look outwards
+        for f in o.f: s.f.append([k+i for k in f][::-1]);s.uv.extend(list(o.uv[c:c+len(f)])[::-1]);c+=len(f)
     # ---- primitives
     def box(s,x0,y0,z0,x1,y1,z1,mat,top=None,bottom=True):
         a,b,c,d,e,f,g,h=[V(x,y,z) for z in(z0,z1) for x,y in((x0,y0),(x1,y0),(x1,y1),(x0,y1))]
@@ -86,13 +88,13 @@ class Mesh:
         if n:
             sd=unit(p1-p0);fw=np.cross(sd,up)*1.;O=[(-1.25,0),(-1.1,.42),(-.78,.50),(-.66,.92),(-.38,1.0),(-.26,1.42),(0,2.1),(.26,1.42),(.38,1.0),(.66,.92),(.78,.50),(1.1,.42),(1.25,0)]
             for i in range(n):
-                c=p0+(p1-p0)*((i+.5)/n)+out*.10*h;F=[c+sd*x*h*.62+up*y*h*.80 for x,y in O];U=[(x*.32,y*.32) for x,y in O];s.face(F,'carved',U);s.face([q-out*.07*h for q in F][::-1],'carved',U[::-1])
+                c=p0+(p1-p0)*((i+.5)/n)+out*.10*h;F=[c+sd*x*h*.62+up*y*h*.80 for x,y in O];U=[(x*.32,y*.32) for x,y in O];s.face(F[::-1],'carved',U[::-1]);s.face([q-out*.02*h for q in F],'carved',U)
     def horn(s,p,out,h,mat='gold2',th=None,lean=.55):      # upturned flame finial
         p=V(*p);o=unit(V(out[0],out[1],0));n=np.cross(o,V(0,0,1));th=(th or h*.09)/2;L=[];R=[]
         for t in np.linspace(0,1,12 if DETAIL==1 else 20):
             c=p+o*(h*lean*(math.sin(t*2.7)*.62-t*.16))+V(0,0,h*t);w=h*(.15*(1-t)**.8*(1+.30*math.sin(t*11)**2)+.004)
             L.append(c-o*w);R.append(c+o*w)
-        rings=[[a-n*th*(1-i/len(L)*.86),b-n*th*(1-i/len(L)*.86),b+n*th*(1-i/len(L)*.86),a+n*th*(1-i/len(L)*.86)] for i,(a,b) in enumerate(zip(L,R))];s.loft(rings,mat)
+        rings=[[a-n*th*(1-i/len(L)*.86),b-n*th*(1-i/len(L)*.86),b+n*th*(1-i/len(L)*.86),a+n*th*(1-i/len(L)*.86)] for i,(a,b) in enumerate(zip(L,R))];s.loft([q[::-1] for q in rings],mat)
     def petals(s,r,z,h,n,mat='gold',down=False,out=.35,phase=0):
         g=-1 if down else 1;w=math.pi*r/n*1.04
         for i in range(n):
