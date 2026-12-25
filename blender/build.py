@@ -46,6 +46,9 @@ def bake(ob,others=(),floor=None,samples=48,dist=6.,smooth=True):
     out=np.ones(len(me.loops),np.float32)*.92
     if cards: lt=np.empty(len(me.polygons),np.int32);me.polygons.foreach_get('loop_total',lt);out[np.repeat(solid,lt)]=b
     else: out=b
+    # hands, neck and arms of the images run into each other: keep the hidden overlap from drawing a black line on the skin
+    k=[i for i,mt in enumerate(me.materials) if mt.name=='bskin']
+    if k: lt=np.empty(len(me.polygons),np.int32);me.polygons.foreach_get('loop_total',lt);w=np.repeat(np.isin(mi,k),lt);out=np.where(w,np.maximum(out,.62),out)
     at=me.color_attributes['Col'];at.data.foreach_set('color',np.column_stack([out,out,out,np.ones_like(out)]).astype(np.float32).ravel())
     ob.hide_render=False
     for o in tmp: bpy.data.objects.remove(o)
@@ -332,7 +335,7 @@ def site():
     bake(fo,samples=48,dist=7);[bpy.data.objects.remove(o) for o in prox];obs.append(fo);return obs
 JOB={**{k+x:(lambda k=k,r=r:(__import__('people').person(k,r),dict(lim=None,angle=180),dict(floor=0,dist=.35,samples=48))) for k in('mwalk','mwalk2','wwalk','wwalk2','mpray','wpray','msit','wsit','monk') for x,r in(('',.06),('_hi',.45))},'chinthe':lambda:(chinthe(),dict(lim=None,angle=55),dict(floor=0)),'chinthen':lambda:(chinthe(True),dict(lim=None,angle=55),dict(floor=0)),'gate':lambda:(K.gate(),{},dict(floor=0)),'gateE':lambda:(K.gateE(),{},dict(floor=0)),'gateN':lambda:(K.gateN(),{},dict(floor=0)),'gateW':lambda:(K.gateW(),{},dict(floor=0)),'topporchr':lambda:(K.redden(topporch()),{},dict(floor=0)),
  **{'bay%d'%n:(lambda n=n:(K.setsteps(n),(K.bay(n,west=n==24),{},dict(others=[trans(0,-K.BAY*s,-K.DROP*s) for s in(-1,1)])))[1]) for n in(13,15,24,32)},
- **{n:(lambda q=q:(__import__('image').buddha(1.,q),dict(lim=None),dict(floor=0,dist=.5))) for n,q in dict(bimage=.5,bimagem=.24,bimages=.12).items()},'zedi':lambda:(K.zedi(8),dict(lim=None),dict(floor=0,dist=3)),'zediw':lambda:(K.zedi(8,True),dict(lim=None),dict(floor=0,dist=3)),'shrine':lambda:(K.shrine(),dict(lim=None),dict(floor=0,dist=3)),
+ **{n:(lambda q=q:(__import__('image').buddha(1.,q),dict(lim=None),dict(floor=0,dist=.5))) for n,q in dict(bimage=.9,bimagem=.30,bimagelo=.025).items()},'zedi':lambda:(K.zedi(8),dict(lim=None),dict(floor=0,dist=3)),'zediw':lambda:(K.zedi(8,True),dict(lim=None),dict(floor=0,dist=3)),'shrine':lambda:(K.shrine(),dict(lim=None),dict(floor=0,dist=3)),
  'hall':lambda:(K.tazaung(9,9,6,7,.50,True),{},dict(floor=0)),'tazS':lambda:(K.tazaung(4.5,4.5,3.8,4,.45),{},dict(floor=0)),'tazM':lambda:(K.tazaung(8,8,5,5,.40),{},dict(floor=0)),'tazL':lambda:(K.tazaung(12,6.5,5,6,.5),{},dict(floor=0)),
  'topporch':lambda:(topporch(),{},dict(floor=0)),'lamp':lambda:(lamp(),dict(lim=None),dict(dist=1)),'palm':lambda:(palm(2),dict(lim=None),None),'tree':lambda:(tree(5),dict(lim=None),None),
  'spire':lambda:(_spire(),{},dict(dist=3)),'stupa':lambda:(K.stupa(_rm(Y.XY(Y.BY[779515064])[:-1]),[p for p in _rm(Y.XY(Y.BY[539300472])[:-1])]),dict(lim=3.5),dict(floor=0,dist=9))}

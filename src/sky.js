@@ -19,11 +19,11 @@ void main(){vec3 d=normalize(vD);float y=max(d.y,0.),el=uSun.y,day=smoothstep(-.
  c+=sc*(pow(sd,8.)*.16+pow(sd,90.)*.5)*smoothstep(-.12,.02,el);
  if(uEnv<.5)c+=sc*smoothstep(.99985,.99994,sd)*30.*smoothstep(-.02,.0,el);
  if(d.y>.0){vec2 p=d.xz/(d.y+.16)*1.25;float f=fb(p+uT*.004+vec2(3.1,7.7)),k=smoothstep(.56,.70,f+(fb(p*5.+uT*.006)-.5)*.13)*smoothstep(.0,.16,d.y);float sh=fb(p+uSun.xz*.22+uT*.004+vec2(3.1,7.7));
-  vec3 cl=mix(vec3(.95,.95,.96),vec3(1.25,.60,.34),low)*mix(.006,1.,day)*(1.20-.72*smoothstep(.46,.80,sh));cl+=uNight*vec3(.012,.0085,.0045);c=mix(c,cl,k*.85*smoothstep(.0,.22,d.y));
+  vec3 cl=mix(vec3(.95,.95,.96),vec3(1.25,.60,.34),low)*mix(.006,1.,day)*(1.20-.72*smoothstep(.46,.80,sh));cl+=uNight*vec3(.0055,.0045,.0035);c=mix(c,cl,k*.85*smoothstep(.0,.22,d.y));
   if(uEnv<.5){vec3 q=floor(d*300.),qf=fract(d*300.)-.5;float s=fract(sin(dot(q,vec3(12.98,78.23,37.7)))*43758.5);c+=vec3(.9,.93,1.)*step(.9978,s)*smoothstep(.34,.05,length(qf))*(.3+fract(s*9e3))*uNight*(1.-k)*smoothstep(.02,.3,d.y)*.28;}}
  if(uEnv>.5){vec3 g=mix(vec3(.014,.011,.007),vec3(.40,.37,.31),day);g=mix(g,vec3(.42,.29,.19),low*.7);c=mix(c,g,smoothstep(.01,-.12,d.y));
   // floodlights around the terrace, seen by the gold as warm sources near and below the horizon
-  float a=atan(d.z,d.x),b=pow(.5+.5*cos(a*8.),5.);c+=uNight*vec3(1.,.68,.26)*(b*3.2*exp(-pow((d.y+.22)/.16,2.))+.22*exp(-pow((d.y+.1)/.34,2.)));}
+  float a=atan(d.z,d.x),b=pow(.5+.5*cos(a*8.),5.);c+=uNight*vec3(1.,.75,.43)*(b*3.2*exp(-pow((d.y+.22)/.16,2.))+.22*exp(-pow((d.y+.1)/.34,2.)));}
  gl_FragColor=vec4(c,1.);if(uEnv<.5){
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
