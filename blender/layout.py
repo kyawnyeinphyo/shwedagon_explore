@@ -1,0 +1,146 @@
+"""Turns OpenStreetMap footprints + SRTM heights into placements. Pure python; writes public/layout.json."""
+import json, math, random, os
+import numpy as np
+R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
+E=json.load(open(R+'/data/osm.json'))['elements'];D=json.load(open(R+'/data/dem.json'))
+LA,LO=16.79835-1.3/110660,96.14955+4.7/(111320*math.cos(math.radians(16.79835)));K=111320*math.cos(math.radians(16.79835))
+XY=lambda e:[((p['lon']-LO)*K,(p['lat']-LA)*110660) for p in e['geometry']]
+BY={e['id']:e for e in E if e['type']=='way' and 'geometry' in e}
+A0=math.radians(15.5);BAY=22.4;GL=27.
+class Stair:
+    """Axis taken from the OSM stairway line; o = top landing edge; t runs downhill, q to the side."""
+    def __init__(s,key,o,to,nb,nst,gl=GL):
+        L=math.hypot(to[0]-o[0],to[1]-o[1]);s.key,s.o,s.nb,s.nst=key,o,nb,nst;s.d=((to[0]-o[0])/L,(to[1]-o[1])/L);s.a=math.atan2(s.d[0],-s.d[1]);s.n=(math.cos(s.a),math.sin(s.a))
+        s.drop=nst*.17;s.t1=nb*BAY;s.tg=s.t1+gl;s.zl=-s.drop*nb;s.zs=s.zl-2.04
+    def P(s,t,q): return (s.o[0]+s.d[0]*t+s.n[0]*q,s.o[1]+s.d[1]*t+s.n[1]*q)
+    def TS(s,x,y): x-=s.o[0];y-=s.o[1];return (x*s.d[0]+y*s.d[1],x*s.n[0]+y*s.n[1])
+    def z(s,t): u=t/BAY;return 0 if u<=0 else s.zl if u>=s.nb else -s.drop*u
+_d=(math.sin(A0),-math.cos(A0));_n=(math.cos(A0),math.sin(A0));_o=(_d[0]*98.4+_n[0]*3.3,_d[1]*98.4+_n[1]*3.3)
+# steps: south 104, east 120 (118), north 128, west 168 (166). OSM ends: east 308,66 (runs on over Arzani road), north -52,276, west hall front -279
+ST=[Stair('S',_o,(_o[0]+_d[0],_o[1]+_d[1]),8,13),Stair('E',(104.,23.2),(308.,66.),8,15),Stair('N',(-32.5,163.),(-52.,276.),4,32),Stair('W',(-91.5,-24.7),(-256.,-67.),7,24,36.)]
+# North forecourt, gate metres (q to the west, k uphill): the small Thwesaykan pond (OSM 1554304857) and the pavement up to the kerb of Arzani road
+NPOND=[(9.0,-17.0),(10.2,-17.6),(19.3,-16.3),(20.6,-15.4),(21.1,-13.3),(18.6,3.2),(17.8,4.1),(16.6,4.1),(9.4,1.6),(9.0,.9)]
+NPAVE=[(-14,2.6),(-14,-4.3),(-10,-7.9),(-5.5,-12),(0,-16.4),(4,-19.6),(22.8,-19.6),(22.8,5.8),(9.6,5.8),(9.6,2.6)]
+UP=(122.6,-19.2)                                             # Arzani road passes under the eastern stairway: t, road level
+RECT=[(-65,-127),(135,-66),(59,193),(-145,137)]
+def rect_out(x,y):                                            # signed distance outside the terrace compound
+    m=-1e9
+    for (x0,y0),(x1,y1) in zip(RECT,RECT[1:]+RECT[:1]): L=math.hypot(x1-x0,y1-y0);m=max(m,((x-x0)*(y1-y0)-(y-y0)*(x1-x0))/L)
+    return m
+def dem(x,y):
+    xs,ys,z=D['xs'],D['ys'],D['z'];x=min(max(x,xs[0]),xs[-1]-.01);y=min(max(y,ys[0]),ys[-1]-.01);i=int((x-xs[0])//60);j=int((y-ys[0])//60);f=(x-xs[i])/60;g=(y-ys[j])/60;w=len(xs)
+    return (z[j*w+i]*(1-f)+z[j*w+i+1]*f)*(1-g)+(z[(j+1)*w+i]*(1-f)+z[(j+1)*w+i+1]*f)*g
+ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(min(1,max(0,(x-a)/(b-a))))
+LAKE=[XY(e) for e in E if e['type']=='way' and 'geometry' in e and e.get('tags',{}).get('natural')=='water']
+def inside(q,x,y):
+    r=False
+    for (x1,y1),(x2,y2) in zip(q,q[1:]+q[:1]):
+        if (y1>y)!=(y2>y) and x<(x2-x1)*(y-y1)/(y2-y1)+x1: r=not r
+    return r
+def base(x,y):
+    s=rect_out(x,y);far=min(-15,max(-29,dem(x,y)-66+2));return -4.5+(far+4.5)*ss(0,125,s)
+LZ=[min(base(*p) for p in q)-.3 for q in LAKE]
+def ground(x,y):
+    s=rect_out(x,y)
+    if s<-1: return -.6
+    h=base(x,y)
+    for S in ST:
+        t,q=S.TS(x,y);a=abs(q);wide=150 if S.key=='S' else 34;fade=330 if S.key=='S' else 80
+        if t<S.t1: k=(1-ss(12.5,30,a))*ss(-9,1,t);h=h*(1-k)+min(h,S.z(t)-.8)*k
+        f=ss(S.t1-45,S.t1,t)*(1-ss(wide,fade,a))*(1 if S.key=='S' else 1-ss(S.tg+25,S.tg+75,t));h=h*(1-f)+(S.zs-.5)*f
+        if a<20 and t>1: k=1-ss(14,20,a);h=h*(1-k)+min(h,S.z(t)-.8,S.zs-.5 if t>S.t1 else 0)*k
+    t,q=ST[1].TS(x,y);k=(1-ss(9,24,abs(t-UP[0])))*(1-ss(26,75,abs(q)));h=h*(1-k)+min(h,UP[1])*k
+    for q,z in zip(LAKE,LZ):
+        if inside(q,x,y): h=z-1.2
+    return h
+def obb(q,a=math.radians(14.6)):
+    c,s=math.cos(a),math.sin(a);u=[x*c+y*s for x,y in q];v=[-x*s+y*c for x,y in q];cu,cv=(max(u)+min(u))/2,(max(v)+min(v))/2
+    return cu*c-cv*s,cu*s+cv*c,(max(u)-min(u))/2,(max(v)-min(v))/2
+def area(q): return abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(q,q[1:])))/2
+def face(ox,oy): return math.atan2(ox,-oy)                    # rotation that turns local -y toward (ox,oy)
+WID=dict(primary=11,secondary=9,residential=6,service=4.5,primary_link=6,secondary_link=6)
+ROADS=[(XY(e),WID[e['tags']['highway']]) for e in E if e['type']=='way' and 'geometry' in e and e.get('tags',{}).get('highway') in WID]
+_cell={}
+for _q,_w in ROADS:
+    for (x0,y0),(x1,y1) in zip(_q,_q[1:]):
+        n_=max(1,int(math.hypot(x1-x0,y1-y0)/3))
+        for i in range(n_+1): x,y=x0+(x1-x0)*i/n_,y0+(y1-y0)*i/n_;_cell.setdefault((int(x//12),int(y//12)),[]).append((x,y,_w))
+def near_road(x,y): return any((x-u)**2+(y-v)**2<(w/2+2.5)**2 for i in(-1,0,1) for j in(-1,0,1) for u,v,w in _cell.get((int(x//12)+i,int(y//12)+j),()))
+BRIDGES=[XY(BY[i]) for i in(1553972725,1553972739,444461998)]
+def build():
+    I={};C=[];B=[];town=[];rnd=random.Random(3)
+    def put(k,x,y,z=0,r=0,sx=1,sy=None,sz=None): I.setdefault(k,[]).append([round(v,3) for v in(x,y,z,r,sx,sy or sx,sz or sx)])
+    skip={117379705,117389465}
+    cor=lambda x,y,m:any(abs(S.TS(x,y)[1])<m+(13 if S.TS(x,y)[0]>0 else 6.5) and -14-m*.6<S.TS(x,y)[0]<S.tg+16+m for S in ST)
+    for e in E:
+        t=e.get('tags',{})
+        if e['type']!='way' or 'geometry' not in e: continue
+        q=XY(e)
+        if 'building:part' in t and len(q)<9:                  # little stupas that stand on the plinth
+            x,y,a,b=obb(q);r=math.hypot(x,y);w=(a+b)
+            if 38<r<56 and 1.6<w<11: big=w>6;put('zedi',x,y,6.1,A0,*(lambda k:(k*1.12,k*1.12,k))((16.5 if big else 9.2*(w/3.6)**.5)/8))
+            continue
+        if 'building' not in t or e['id'] in skip or t.get('building')=='roof' and rect_out(*obb(q)[:2])>5: continue
+        x,y,a,b=obb(q);r=math.hypot(x,y);out=rect_out(x,y);hh=float((''.join(c for c in t.get('height','0').split(' ')[0] if c in '0123456789.') or 0))
+        if out>-2.5:
+            if cor(x,y,min(a,b)) or min(a,b)<3.4 and max(a,b)>16: continue
+            if area(q)>25 and r<420: town.append(dict(x=x,y=y,a=a*.95,b=b*.95,h=hh or (4+rnd.random()*4 if area(q)<500 else 8),z=ground(x,y)))
+            continue
+        if r<52: continue
+        m=max(a,b)
+        if m<2.9:
+            if r<72: put('shrine' if rnd.random()<.72 else 'zediw' if rnd.random()<.4 else 'zedi',x,y,0,face(x,y),*(lambda k:(k,k,k*1.32))(min(1.35,max(.92,(a+b)/3.0))))
+            else: put('zedi' if rnd.random()<.7 else 'zediw',x,y,0,A0,*(lambda k:(k,k,k*1.2))(min(1.4,max(.85,(a+b)/4.2))))
+            C.append([round(x,2),round(y,2),round(max(a,b)+.35,2)]);continue
+        if r<84 and 7<m<13: put('hall',x,y,0,face(-x,-y)+math.pi,min(a,b)/9.6);B.append([x,y,face(-x,-y)+math.pi,min(a,b)*.62,min(a,b)*.62,1]);continue
+        if cor(x,y,min(a,b)*.8): continue
+        zk=lambda k:min(1.4,max(.72,k*(1 if not hh else min(1.3,max(.8,hh/6)))))
+        fa=round((face(-x,-y)-A0)/(math.pi/2))*math.pi/2+A0;sw=round((fa-A0)/(math.pi/2))%2
+        w,h=(b,a) if sw else (a,b);w*=.93;h*=.93
+        if max(w,h)/min(w,h)>1.55:
+            if h>w: fa+=math.pi/2;w,h=h,w
+            put('tazL',x,y,0,fa,w/12.5,h/7.0,zk((w*h/87)**.5))
+        elif m>6.2: put('tazM',x,y,0,fa,w/8.5,h/8.5,zk((w*h/72)**.5))
+        else: put('tazS',x,y,0,fa,w/5,h/5,zk((w*h/25)**.5))
+        B.append([x,y,fa,w,h,0])
+    x,y,a,b=obb(XY(BY[117389465]));put('zedi',x,y,3.2,A0,5.0);B.append([x,y,A0,a,b,0]);naung=[x,y,a,b]
+    for i in range(24):
+        a=i*math.pi/12+.1;x,y=97*math.cos(a),97*math.sin(a)
+        if not cor(x,y,0):
+            if all(math.hypot(x-c[0],y-c[1])>c[2]+.6 for c in C) and all(abs((x-c[0])*math.cos(c[2])+(y-c[1])*math.sin(c[2]))>c[3]+1 or abs(-(x-c[0])*math.sin(c[2])+(y-c[1])*math.cos(c[2]))>c[4]+1 for c in B): put('lamp',x,y,0,a+math.pi/2);C.append([x,y,.3])
+    for S in ST:
+        for i in range(S.nb): x,y=S.P(BAY*i,0);put('bay%d'%S.nst,x,y,-S.drop*i,S.a)
+        for i in range(1,S.nb,2): x,y=S.P(BAY*i-3.7,0);put('spire',x,y,-S.drop*(i-.17)+12.4,S.a)
+        x,y=S.P(S.tg,0);put('gate'+S.key.replace('S',''),x,y,S.zl,S.a);x,y=S.P(0,0);put('topporchr' if S.key in'EN' else 'topporch',x,y,0,S.a)
+        t,w,h,k=dict(S=(1.2,8.9,0,1.),E=(1.0,7.,1.15,.86),N=(4.3,6.6,-1.6,1.04),W=(2.6,11.3,.62,1.))[S.key]
+        for q in(-1,1): x,y=S.P(S.tg+t,q*w);put('chinthen' if S.key=='N' else 'chinthe',x,y,S.zl+h,S.a,q*k,k,k)
+    # trees on the slopes
+    pts=[];tr=0
+    while len(pts)<1250 and tr<60000:
+        tr+=1;x,y=rnd.uniform(-430,430),rnd.uniform(-520,420);s=rect_out(x,y)
+        if s<7 or any((t>-20 and t<S.tg+(46 if S.key=='S' else 20) and abs(q)<20) or (S.key=='S' and (t>S.t1-6 and abs(q)<70 and t<S.tg+45 or t>S.tg and abs(q)<16)) for S in ST for t,q in(S.TS(x,y),)) or any(inside(q,x,y) for q in LAKE) or near_road(x,y): continue
+        if s>220 and rnd.random()<.4 or any(abs(x-b['x'])<b['a']+4 and abs(y-b['y'])<b['b']+4 for b in town) or any((x-u)**2+(y-v)**2<34 for u,v in pts): continue
+        pts.append((x,y));k=rnd.random();put('palm' if k<.24 else 'tree',x,y,ground(x,y)-.2,rnd.random()*6.28,rnd.uniform(.75,1.25))
+    for s,q in((1,24),(-1,-24),(1,33),(-1,-33),(1,43),(-1,-43)): x,y=ST[0].P(ST[0].tg+3+rnd.random()*4,q);put('palm',x,y,ground(x,y),rnd.random()*6,1.15)
+    # north gate surroundings: hall with towers east of it (OSM 444334692); no trees in the pond, on the pavement or in that hall
+    N=ST[2];E0=XY(BY[444334692])
+    def off(p):
+        t,q=N.TS(p[0],p[1]);k=N.tg-t;return not(inside(NPAVE,q,k) or (8<q<25 and -20<k<21) or (-44<q<-9 and 0<k<64))
+    town=[b for b in town if off((b['x'],b['y'])) and off((b['x']+b['a'],b['y'])) and off((b['x']-b['a'],b['y']))]
+    I['tree']=[p for p in I['tree'] if off(p)];I['palm']=[p for p in I['palm'] if off(p)]
+    for k,q,n,a,b in((21,-28.7,'tazM',4.1,3.9),(39,-28.5,'tazL',15.,8.),(56,-29,'tazM',4.4,4.4)): x,y=N.P(N.tg-k,q);u,v=dict(tazM=(9.1,9.1),tazL=(13.1,7.6))[n];put(n,x,y,N.zs-.1,N.a+(math.pi/2 if n=='tazL' else 0),a/u,b/v,.95 if n=='tazL' else .9)
+    for k,q in((7.5,12),(7.5,17),(23,15),(33,13.5),(8,-16),(1,-17)): x,y=N.P(N.tg-k,q);put('palm',x,y,N.zs-.2,q,.8)
+    return I,C,B,town,naung
+if __name__=='__main__':
+    I,C,B,town,naung=build()
+    out=dict(inst=I,circles=C,boxes=[[round(v,3) for v in b] for b in B],plinth=[[round(a,2) for a in p] for p in XY(BY[779515064])[:-1]],rect=RECT,naung=naung,
+        stairs=[dict(key=S.key,ox=S.o[0],oy=S.o[1],a=S.a,nb=S.nb,nst=S.nst,bay=BAY,t1=S.t1,tg=S.tg,zl=S.zl,zs=S.zs,rise=.17,tread=.35) for S in ST])
+    alt=[]                                                       # Buddha images on the altars, true to proportion whatever the hall's stretch
+    for n,(a,yb,ev) in dict(hall=(9,5.58,6.),tazS=(4.5,2.475,3.8),tazM=(8,4.4,5.),tazL=(12,3.575,5.)).items():
+        for x,y,z,r,sx,sy,sz in I[n]:
+            k=min(1.4*sy,(ev-1.8)*sz/2.35,.42*a*sx);c,s=math.cos(r),math.sin(r)
+            for i,u in((0,0),(-1,.55),(1,.55)):
+                X=i*a*.3*sx;Y=(yb-1.42)*sy;w=k*(u or 1);I.setdefault('bimages' if i else 'bimage' if n=='hall' else 'bimagem',[]).append([round(v,3) for v in(x+X*c-Y*s,y+X*s+Y*c,z+1.5*sz,r,w,w,w)])
+            Y=(yb-1.42)*sy-2.9;alt.append([round(v,2) for v in(x-Y*s,y+Y*c,z+(ev-1.)*sz)])
+    out['altar']=alt
+    json.dump(out,open(R+'/public/layout.json','w'));print({k:len(v) for k,v in I.items()},'town',len(town),'circles',len(C),'boxes',len(B))

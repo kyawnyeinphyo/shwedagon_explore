@@ -1,0 +1,1 @@
+{"name":"shwedagon-explore","private":true,"version":"0.1.0","type":"module","scripts":{"dev":"vite --port 5230 --strictPort","build":"vite build","preview":"vite preview --port 5231 --strictPort"},"dependencies":{"three":"^0.188.0"},"devDependencies":{"vite":"^8.4.6"}}
