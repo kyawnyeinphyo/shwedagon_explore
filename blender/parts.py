@@ -90,7 +90,7 @@ def zedi(H=8.,white=False,seed=0,n=20):                     # small stupa
     for i in range(6): r=(.46-.045*i)*u;m.lathe(ring(r-.03*u,z,.2*u,.07*u),n,B);z+=.21*u
     m.petals(.2*u,z+.28*u,.26*u,10,'gold',down=True);m.lathe(ring(.19*u,z+.27*u,.1*u,.05*u),12,'gold');m.petals(.18*u,z+.36*u,.24*u,10,'gold')
     m.lathe([(a*u,z+b*u) for a,b in((.18,0),(.18,.6),(.21,.85),(.19,1.1),(.12,1.5),(.08,1.75))],12,'gold');z+=1.75*u;hti(m,z,.27*u,H-z,12);return m
-def buddha(k=1.): return __import__('image').buddha(k)       # sculpted in image.py
+def buddha(k=1.): return __import__('image').buddha(k,.03 if __import__('geo').DETAIL==1 else .22)       # sculpted in image.py
 def rosette(m,y,z,r,dirn):
     with m.push(trans(0,y,z)@np.array([[1,0,0,0],[0,0,dirn,0],[0,1,0,0],[0,0,0,1.]])): m.petals(r*.35,.02,r*.5,10,'gold',out=1.3);m.petals(r*.12,.05,r*.4,8,'gold',out=1.0);m.ball((0,0,.05),r*.2,'gold',8,5)
 def deva(m,y,z,h):                                          # praying guardian spirit in the gable

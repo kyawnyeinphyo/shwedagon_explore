@@ -25,7 +25,7 @@ def to_obj(name,m,lim=2.2,angle=38,nolim=()):
     import bmesh;bm=bmesh.new();bm.from_mesh(me);bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=.0004);bmesh.ops.dissolve_degenerate(bm,edges=bm.edges,dist=.0002);bm.to_mesh(me);bm.free()
     me.shade_smooth();me.set_sharp_from_angle(angle=math.radians(angle))
     ob=bpy.data.objects.new(name,me);bpy.context.scene.collection.objects.link(ob);return ob
-def bake(ob,others=(),floor=None,samples=48,dist=6.,smooth=True):
+def bake(ob,others=(),floor=None,samples=48,dist=6.,smooth=True,lift=0):    # lift: how light the darkest corner stays
     sc=bpy.context.scene;sc.render.engine='CYCLES';sc.cycles.device='CPU';sc.cycles.samples=samples;sc.render.threads_mode='FIXED';sc.render.threads=int(os.environ.get('THR','4'))
     if not sc.world: sc.world=bpy.data.worlds.new('w')
     sc.world.light_settings.distance=dist;me=ob.data;at=me.color_attributes.new('Col','FLOAT_COLOR','CORNER');me.color_attributes.active_color=at;me.color_attributes.render_color_index=0
@@ -49,6 +49,7 @@ def bake(ob,others=(),floor=None,samples=48,dist=6.,smooth=True):
     # hands, neck and arms of the images run into each other: keep the hidden overlap from drawing a black line on the skin
     k=[i for i,mt in enumerate(me.materials) if mt.name=='bskin']
     if k: lt=np.empty(len(me.polygons),np.int32);me.polygons.foreach_get('loop_total',lt);w=np.repeat(np.isin(mi,k),lt);out=np.where(w,np.maximum(out,.62),out)
+    if lift: out=lift+(1-lift)*np.clip(out,0,1)**.7
     at=me.color_attributes['Col'];at.data.foreach_set('color',np.column_stack([out,out,out,np.ones_like(out)]).astype(np.float32).ravel())
     ob.hide_render=False
     for o in tmp: bpy.data.objects.remove(o)
@@ -339,6 +340,20 @@ JOB={**{k+x:(lambda k=k,r=r:(__import__('people').person(k,r),dict(lim=None,angl
  'hall':lambda:(K.tazaung(9,9,6,7,.50,True),{},dict(floor=0)),'tazS':lambda:(K.tazaung(4.5,4.5,3.8,4,.45),{},dict(floor=0)),'tazM':lambda:(K.tazaung(8,8,5,5,.40),{},dict(floor=0)),'tazL':lambda:(K.tazaung(12,6.5,5,6,.5),{},dict(floor=0)),
  'topporch':lambda:(topporch(),{},dict(floor=0)),'lamp':lambda:(lamp(),dict(lim=None),dict(dist=1)),'palm':lambda:(palm(2),dict(lim=None),None),'tree':lambda:(tree(5),dict(lim=None),None),
  'spire':lambda:(_spire(),{},dict(dist=3)),'stupa':lambda:(K.stupa(_rm(Y.XY(Y.BY[779515064])[:-1]),[p for p in _rm(Y.XY(Y.BY[539300472])[:-1])]),dict(lim=3.5),dict(floor=0,dist=9))}
+import holy as Q, geo as _geo
+def _fine(f,k=2.):                                              # same model with finer curves
+    def g():
+        _geo.DETAIL=k
+        try: return f()
+        finally: _geo.DETAIL=1
+    return g
+_L=dict(floor=0,lift=.45)
+for _n,_f,_a,_b in(('zedi',lambda:K.zedi(8),dict(lim=None),dict(dist=3)),('zediw',lambda:K.zedi(8,True),dict(lim=None),dict(dist=3)),('shrine',K.shrine,{},dict(dist=3)),('tazS',lambda:K.tazaung(4.5,4.5,3.8,4,.45),{},{}),('tazM',lambda:K.tazaung(8,8,5,5,.40),{},{}),('tazL',lambda:K.tazaung(12,6.5,5,6,.5),{},{})):
+    JOB[_n]=lambda f=_f,a=_a,b=_b:(f(),a,{**_L,**b})
+    if _n!='tazL': JOB[_n+'_hi']=lambda f=_f,a=_a,b=_b,n=_n:(_fine(f,2.6 if n[0]=='z' else 1.8)(),a,{**_L,**b,'samples':32})
+JOB.update({'a_'+k:(lambda f=f:(f(),dict(lim=None),dict(floor=0,dist=.4,lift=.35))) for k,f in Q.ANIMALS.items()})
+JOB.update(post=lambda:(Q.post(),{},{**_L,'dist':2}),post_hi=lambda:(_fine(Q.post,1.5)(),{},{**_L,'dist':2}),rack=lambda:(Q.rack(),dict(lim=.4),{**_L,'dist':1}),bell=lambda:(Q.bell(),dict(lim=None,angle=50),dict(dist=1,lift=.5)),bellframe=lambda:(Q.bellframe(),{},{**_L,'dist':2}),
+ tazB=lambda:(Q.openpav(8,8,5,5,.40),{},_L),well=lambda:(Q.well(),{},_L),inscr=lambda:(Q.inscr(),{},_L),foot=lambda:(Q.foot(),{},_L),bodhi=lambda:(Q.bodhi(),dict(lim=None),{**_L,'dist':4}),aung=lambda:(Q.aung(Y.XY(Y.BY[444477582])[:-1]),dict(lim=None),None))
 def _rm(q): return q if sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(q,q[1:]+q[:1]))>0 else q[::-1]
 def _win(m,b):
     A,B,H=b['a'],b['b'],b['h']

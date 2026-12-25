@@ -11,7 +11,7 @@ export class Walk{
   TS(i,x,y){const s=this.S[i];x-=s.ox;y-=s.oy;return[x*s.dx+y*s.dy,x*s.nx+y*s.ny];}
   which(x,y){for(let i=0;i<this.S.length;i++){const[t,q]=this.TS(i,x,y),s=this.S[i],a=Math.abs(q);if(t>-.5&&t<s.tg+36&&a<(t<s.t1?11.3:t<s.tg+5.7?17:i?16:71))return[i,t,q];}return null;}
   inRect(x,y,m){const R=this.L.rect;for(let i=0;i<4;i++){const a=R[i],b=R[(i+1)%4],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(((x-a[0])*(b[1]-a[1])-(y-a[1])*(b[0]-a[0]))/l>-m)return false;}return true;}
-  height(x,y){const w=this.which(x,y);if(!w)return 0;const[i,t,q]=w,s=this.S[i];if(t<=0)return 0;
+  height(x,y){const w=this.which(x,y);if(!w)return this.floor?.(x,y)??0;const[i,t,q]=w,s=this.S[i];if(t<=0)return 0;
     if(t<s.t1){const k=Math.floor(t/s.bay),r=t-k*s.bay;return-s.drop*(k+Math.min(1,Math.max(0,(r-s.land)/(s.bay-s.land))));}
     if(t<=s.tg+s.f)return s.zl;return Math.max(s.zs,s.zl-(t-s.tg-s.f)*(s.zl-s.zs)/4.32);}
   free(x,y,ppl=true){const L=this.L,r=.32;
@@ -38,11 +38,13 @@ export class Walk{
   step(p,dx,dy){if(this.free(p.x+dx,p.y+dy)){p.x+=dx;p.y+=dy;return true;}
     if(!this.free(p.x,p.y)){for(let r=.2;r<6;r+=.2)for(let a=0;a<6.28;a+=.4){const x=p.x+r*Math.cos(a),y=p.y+r*Math.sin(a);if(this.free(x,y)){p.x=x;p.y=y;return true;}}}
     for(const k of[.4,-.4,.8,-.8,1.2,-1.2,1.5,-1.5]){const c=Math.cos(k),s=Math.sin(k),m=Math.max(.25,Math.cos(k)),ex=(dx*c-dy*s)*m,ey=(dx*s+dy*c)*m;if(this.free(p.x+ex,p.y+ey)){p.x+=ex;p.y+=ey;return true;}}return false;}
-  clear(a,b){const l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(l/.3);for(let i=0;i<=n;i++)if(!this.free(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n))return false;return true;}
-  // grid search (0.8 m) used when the straight line between two points is blocked
-  route(a,b){if(this.clear(a,b))return[b];const g=.8,K=(i,j)=>i*4096+j,B=[Math.round((b[0]-a[0])/g),Math.round((b[1]-a[1])/g)],from=new Map([[K(0,0),null]]);let open=[[0,0]],hit=null,n=0;
-    while(open.length&&!hit&&n<60000){const next=[];for(const[i,j]of open){for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const p=i+u,q=j+v,k=K(p,q);if(from.has(k))continue;n++;if(!this.free(a[0]+p*g,a[1]+q*g)||!this.free(a[0]+(p-u/2)*g,a[1]+(q-v/2)*g))continue;from.set(k,[i,j]);if(Math.abs(p-B[0])<2&&Math.abs(q-B[1])<2){hit=[p,q];break;}next.push([p,q]);}if(hit)break;}open=next;}
-    if(!hit)return[b];const P=[b];for(let c=hit;c;c=from.get(K(c[0],c[1])))P.unshift([a[0]+c[0]*g,a[1]+c[1]*g]);const O=[];let c=a,i=0;while(i<P.length){let j=P.length-1;while(j>i&&!this.clear(c,P[j]))j--;O.push(P[j]);c=P[j];i=j+1;}return O;}
+  clear(a,b){const l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.ceil(l/.16);for(let i=0;i<=n;i++)if(!this.free(a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n))return false;return true;}
+  // A* on a 0.8 m grid, used when the straight line between two points is blocked
+  route(a,b){if(this.clear(a,b))return[b];const g=.8,K=(i,j)=>(i+2048)*4096+j+2048,B=[Math.round((b[0]-a[0])/g),Math.round((b[1]-a[1])/g)],from=new Map(),cost=new Map([[K(0,0),0]]),shut=new Set(),known=new Map(),Q=[];let hit=null,n=0;
+    const ok=(p,q)=>{const k=K(p,q);let v=known.get(k);if(v===undefined)known.set(k,v=this.free(a[0]+p*g,a[1]+q*g));return v;},put=(i,j,c)=>{const u=Math.abs(i-B[0]),v=Math.abs(j-B[1]);(Q[Math.round((c+Math.max(u,v)+.414*Math.min(u,v))*2)]??=[]).push([i,j]);};put(0,0,0);from.set(K(0,0),null);
+    for(let f=0;f<Q.length&&!hit&&n<250000;f++){const o=Q[f];while(o?.length&&!hit){const[i,j]=o.pop(),k0=K(i,j);if(shut.has(k0))continue;shut.add(k0);if(Math.abs(i-B[0])<2&&Math.abs(j-B[1])<2){hit=[i,j];break;}
+      for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const p=i+u,q=j+v,k=K(p,q),c=cost.get(k0)+(u&&v?1.414:1);n++;if(shut.has(k)||c>=(cost.get(k)??1e9)||!ok(p,q)||!this.free(a[0]+(p-u/2)*g,a[1]+(q-v/2)*g))continue;cost.set(k,c);from.set(k,[i,j]);put(p,q,c);}}}
+    if(!hit)return[b];const P=[b];for(let c=hit;c;c=from.get(K(c[0],c[1])))P.unshift([a[0]+c[0]*g,a[1]+c[1]*g]);const O=[];let c=a,i=0;while(i<P.length){let j=i;for(let h=4;h;h>>=1)while(j+h<P.length&&this.clear(c,P[j+h]))j+=h;O.push(P[j]);c=P[j];i=j+1;}return O;}
   // centre line of the open walkway around the stupa, clockwise (pagoda kept on the right)
   ring(){const n=240,R=[],Wd=[];for(let i=0;i<n;i++){const a=-i*2*Math.PI/n;let best=0,mid=80,st=null;for(let r=58;r<=104;r+=.4){const ok=this.free(r*Math.cos(a),r*Math.sin(a),false);if(ok&&st===null)st=r;if((!ok||r>103.5)&&st!==null){const sc=Math.min(r-st,9)-Math.abs((r+st)/2-76)*.35;if(sc>best){best=sc;mid=Math.min((st+r)/2,st+5);}st=null;}}R.push(mid);Wd.push(best);}
     let Q=R;const ok=(r,i,m)=>{const a=-i*2*Math.PI/n,x=r*Math.cos(a),y=r*Math.sin(a);for(const[u,v]of[[0,0],[m,0],[-m,0],[0,m],[0,-m]])if(!this.free(x+u,y+v,false))return false;return true;};

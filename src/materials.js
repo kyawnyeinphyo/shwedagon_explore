@@ -19,10 +19,13 @@ float legZ(float y,vec2 h,vec2 k,vec2 a){return y>k.y?mix(k.x,h.x,clamp((y-k.y)/
 float cloth(vec3 p,vec2 h1,vec2 k1,vec2 a1,vec2 h2,vec2 k2,vec2 a2){float l=legZ(p.y,h1,k1,a1),r=legZ(p.y,h2,k2,a2);
  return smoothstep(.93,.70,p.y)*mix(mix(min(l,r)*1.04,max(l,r)*.92,smoothstep(-.07,.09,p.z)),mix(r,l,smoothstep(-.09,.09,p.x)),.12+.24*smoothstep(-.06,.08,p.z));}
 void pose(inout vec3 P,inout vec3 N){
- float H=aWm>.5?.945:1.,rg=floor(uv.x*16.+.5),lb=floor((1.-uv.y)*4.+.5),A=max(aPh.y,0.),A1=min(A,1.),I=1.-A1,sd=aSkin.r*40.+aLon.g*70.,t=uTime;
+ float H=aWm>.5?.945:1.,rg=floor(uv.x*16.+.5),lb=floor((1.-uv.y)*4.+.5),rz=aPh.y>2.5?aPh.y-3.:0.,A=aPh.y>2.5?0.:max(aPh.y,0.),A1=min(A,1.),I=1.-A1,sd=aSkin.r*40.+aLon.g*70.,t=uTime;
  float hs=fract(aTop.g*91.7+aLon.g*157.3+aSkin.r*43.);if(rg==10.&&hs<.55){P=vec3(0.,1.,0.);return;}if(rg==11.&&hs<.4){P=vec3(0.,1.2,0.);return;}
  vec3 p=P/H;float br=sin(t*1.45+sd);
- if(aPh.y<-.5){p.z+=(.010*sin(t*.33+sd)+.004*br)*p.y;p.x+=.006*sin(t*.21+sd*2.)*p.y;P=p*H;return;}
+ if(aPh.y<-.5){float bw=max(0.,-aPh.y-2.);
+  if(aPh.y<-.95&&aPh.y>-1.5){float T=52.+fract(sd*.37)*34.,q=mod(t+sd*7.,T);if(q<13.2)bw=pow(max(0.,sin(3.14159*fract(q/4.4))),.75);}       // some of the seated visitors bow three times
+  if(bw>0.){float g=1.18*bw*smoothstep(.20,.46,p.y)+.32*bw*smoothstep(.62,.80,p.y);vec2 c=vec2(-.06,.24);vec2 q=rt(vec2(p.z,p.y)-c,g);p.z=q.x+c.x;p.y=max(.02,q.y+c.y);N.zy=rt(N.zy,g);}
+  p.z+=(.010*sin(t*.33+sd)+.004*br)*p.y;p.x+=.006*sin(t*.21+sd*2.)*p.y;P=p*H;return;}
  float S=sin(aPh.x)*A1,C=cos(aPh.x)*A1,bob=-.026*S*S;vec2 h1=vec2(.03*S,.925+bob),h2=vec2(-.03*S,.925+bob),k1,a1,k2,a2;float f1,f2;
  if(lb==1.||lb==2.){float f;vec2 k,a;if(lb==1.)legIK(aPh.x,A,h1,k,a,f);else legIK(aPh.x+3.14159,A,h2,k,a,f);
   float in_=smoothstep(.13,.20,p.y)*.45;p.x=mix(p.x,(lb==1.?.068:-.068),in_);p.z=mix(p.z,-.032,in_);vec2 d=k-a;float sh=atan(d.x,d.y),g=mix(sh,f,smoothstep(.15,.055,p.y));vec2 q=rt(vec2(p.z+.032,p.y-.075),g);p.z=a.x-.032+q.x;p.y=a.y+q.y;N.zy=rt(N.zy,g);P=p*H;return;}
@@ -31,7 +34,7 @@ void pose(inout vec3 P,inout vec3 N){
   float sx=aWm>.5?.162:.199,bag=(sg<0.&&hs>=.55&&abs(aWm)<1.5&&aWm>-.5)?1.:0.,mk=aWm<-.5?.55:1.,sw=-sg*S*mk*mix(1.,.45,bag);
   float fl=.17+.05*sin(t*.5+sd)*I+.13*max(0.,sw)+.05*A1+max(0.,A-1.)*2.2,w=smoothstep(1.150,1.015,p.y)*aw;
   vec2 q=rt(vec2(p.z+.030,p.y-1.081),-fl*w);p.z=mix(p.z,q.x-.030,w);p.y=mix(p.y,1.081+q.y,w);N.zy=rt(N.zy,-fl*w);
-  float a=-(.33*sw-.05*A1+.02+.02*sin(t*.43+sd)*I)*aw;q=rt(vec2(p.z+.012,p.y-1.318),a);p.z=q.x-.012;p.y=1.318+q.y;N.zy=rt(N.zy,a);
+  float a=-(.33*sw-.05*A1+.02+.02*sin(t*.43+sd)*I+(sg<0.?rz:0.))*aw;q=rt(vec2(p.z+.012,p.y-1.318),a);p.z=q.x-.012;p.y=1.318+q.y;N.zy=rt(N.zy,a);
   float r=sg*mix(.045,-.06,bag)*aw;q=rt(vec2(p.x-sg*sx,p.y-1.318),r);p.x=sg*sx+q.x;p.y=1.318+q.y;N.xy=rt(N.xy,r);
  }
  if(rg==2.||rg==4.||rg==9.||rg==1.||rg==8.){float ks=1.-smoothstep(.1,.9,(uv.x*16.-rg)/.45);if(p.y<1.02){legIK(aPh.x-.12,A,h1,k1,a1,f1);legIK(aPh.x+3.02,A,h2,k2,a2,f2);
@@ -105,7 +108,10 @@ ${POSE}`:'')+s.vertexShader.replace('#include <project_vertex>',`#include <proje
   totalEmissiveRadiance+=diffuseColor.rgb*mix(vec3(1.,.82,.58),vec3(1.,.77,.36),metalnessFactor)*uFlood*${o.flood.toFixed(2)}*(E*mix(1.,.62,metalnessFactor)+Sp*mix(.12,1.25,metalnessFactor))*mix(mix(.25,.08,metalnessFactor),1.,bao)*(.85+.3*wB)*smoothstep(-2.5,.2,vWp.y);}`:''}
  ${o.mirror?`{vec4 rp=uRM*vec4(vWp,1.);vec2 ru=rp.xy/rp.w+(vec2(wC,wB)-.5)*.006;float nv=clamp(dot(normal,normalize(vViewPosition)),0.,1.),F=.030+.27*pow(1.-nv,4.);
   vec3 rc=textureLod(uRefl,ru,clamp(roughnessFactor*6.5-.4,0.,5.)).rgb;reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,rc*F*mix(.5,1.,bao),uRO*smoothstep(-.5,-.05,vWp.y));}`:''}`);
- s.fragmentShader=f;};m.customProgramCacheKey=()=>'c8'+JSON.stringify(o);return m;};
+ s.fragmentShader=f;};m.customProgramCacheKey=()=>'c9'+JSON.stringify(o);return m;};
+// rows of writing cast on the bell and cut in the slabs: the opening lines of homage, repeated
+function script(rows,w,h,size){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),T='နမော တဿ ဘဂဝတော အရဟတော သမ္မာသမ္ဗုဒ္ဓဿ ။ ဗုဒ္ဓံ သရဏံ ဂစ္ဆာမိ ။ ဓမ္မံ သရဏံ ဂစ္ဆာမိ ။ သံဃံ သရဏံ ဂစ္ဆာမိ ။ ';g.fillStyle='#000';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.strokeStyle='#777';g.textBaseline='middle';const q=h/rows;g.font=`500 ${Math.min(size,q*.58)}px "Noto Sans Myanmar","Myanmar Text",Padauk,sans-serif`;
+  for(let i=0;i<rows;i++){g.fillText(T.repeat(4),-i*137%900,q*(i+.52));g.beginPath();g.moveTo(0,q*i);g.lineTo(w,q*i);g.stroke();}const x=new THREE.CanvasTexture(c);x.wrapS=x.wrapT=THREE.RepeatWrapping;x.anisotropy=8;return x;}
 export function makeMaterials(R,manager,mobile){
   const L=new THREE.TextureLoader(manager),an=Math.min(8,R.capabilities.getMaxAnisotropy());
   const t=(f,srgb,k=1,ky=k)=>{const x=L.load('./tex/'+f);x.wrapS=x.wrapT=THREE.RepeatWrapping;x.repeat.set(k,ky);x.anisotropy=an;x.flipY=false;if(srgb)x.colorSpace=THREE.SRGBColorSpace;return x;};
@@ -136,9 +142,11 @@ export function makeMaterials(R,manager,mobile){
     leaf:S({map:t('leaf_c.png',1),color:0xffffff,alphaTest:.5,side:D,envMapIntensity:.45,roughness:.85},{leaf:1,grime:0}),palmleaf:S({map:t('palm_c.png',1),color:0xffffff,alphaTest:.45,side:D,roughness:.7}),
     water:S({color:0x23403c,roughness:.12,metalness:.1}),person:S({color:0xffffff,roughness:.78,side:D,alphaToCoverage:true},{person:1,flood:.34}),glass:col(0x26323a,.15,.3),glow:S({color:0xfff0cf,emissive:0xffd08a,emissiveIntensity:1}),glowg:S({color:0x2c8a6a,emissive:0x2fd6a0,emissiveIntensity:0,roughness:.5}),lampw:col(0xf4f0e6,.5),
     bskin:S({emissive:0x7a4a14,emissiveIntensity:.16,color:0xe8bd6c,roughnessMap:gr,normalMap:gn,normalScale:v2(.10),metalness:.72,roughness:.60},{flood:.12,grime:0}),brobe:S({emissive:0x5a3808,emissiveIntensity:.14,color:0xd8a848,roughnessMap:gr,normalMap:gn,normalScale:v2(.08),metalness:.92,roughness:.62},{flood:.12,grime:.05}),bhair:col(0x15110f,.7),blip:col(0x9c3a2c,.55),
+    silver:col(0xd4d6d8,.28,1),brass:S({color:0xc08c3a,metalness:1,roughness:.62,roughnessMap:gr,normalMap:gn,normalScale:v2(.12)},{flood:.3,metal:1}),bronze:S({color:0x8a6a3c,metalness:1,roughness:.78,roughnessMap:gr,normalMap:gn,normalScale:v2(.22)},{flood:.3,grime:.45,metal:1}),
+    bronzet:S({color:0x8a6a3c,metalness:1,roughness:.62,bumpMap:script(12,2048,768,58),bumpScale:2.2},{flood:.3,grime:.3,metal:1}),slab:S({color:0x8d8270,map:pc,normalMap:pn,roughness:.86},{grime:.4}),slabt:S({color:0x9a8f7c,roughness:.84,bumpMap:script(34,1024,2048,50),bumpScale:-3},{grime:.35}),
     cR:col(0xb3261e),cY:col(0xe6a817),cG:col(0x2c7a3f),cB:col(0x2b5fa0),cP:col(0xc95b93),cW:col(0xf0ece2),cO:col(0xd8641c)};
   M.fretw.map=null;const fa=t('fret_c.png',0);fa.wrapT=THREE.ClampToEdgeWrapping;
   // white cresting reuses the flame alpha without its gold
-  const o0=M.fretw.onBeforeCompile;M.fretw.map=fretC;M.fretw.normalMap=fretN;M.fretw.alphaTest=.45;M.fretw.onBeforeCompile=s=>{o0(s);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','diffuseColor.a*=texture2D(map,vMapUv).a;');};M.fretw.customProgramCacheKey=()=>'baow';
+  const o0=M.fretw.onBeforeCompile;M.fretw.map=fretC;M.fretw.normalMap=fretN;M.fretw.alphaTest=.45;M.fretw.onBeforeCompile=s=>{o0(s);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','diffuseColor.a*=texture2D(map,vMapUv).a;');};M.fretw.customProgramCacheKey=()=>'baow2';
   M.leaf.color.setRGB(1.9,1.8,1.5);M.palmleaf.color.setRGB(1.8,1.7,1.4);M.grass.color.setRGB(1.35,1.3,1.1);M.wood.color.setRGB(2.1,1.8,1.6);for(const[k,m]of Object.entries(M))m.name=k;return M;
 }

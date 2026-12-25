@@ -2,7 +2,7 @@
 import json, math, random, os
 import numpy as np
 R=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')
-E=json.load(open(R+'/data/osm.json'))['elements'];D=json.load(open(R+'/data/dem.json'))
+E=json.load(open(R+'/data/osm.json',encoding='utf8'))['elements'];D=json.load(open(R+'/data/dem.json'))
 LA,LO=16.79835-1.3/110660,96.14955+4.7/(111320*math.cos(math.radians(16.79835)));K=111320*math.cos(math.radians(16.79835))
 XY=lambda e:[((p['lon']-LO)*K,(p['lat']-LA)*110660) for p in e['geometry']]
 BY={e['id']:e for e in E if e['type']=='way' and 'geometry' in e}
@@ -131,10 +131,91 @@ def build():
     for k,q,n,a,b in((21,-28.7,'tazM',4.1,3.9),(39,-28.5,'tazL',15.,8.),(56,-29,'tazM',4.4,4.4)): x,y=N.P(N.tg-k,q);u,v=dict(tazM=(9.1,9.1),tazL=(13.1,7.6))[n];put(n,x,y,N.zs-.1,N.a+(math.pi/2 if n=='tazL' else 0),a/u,b/v,.95 if n=='tazL' else .9)
     for k,q in((7.5,12),(7.5,17),(23,15),(33,13.5),(8,-16),(1,-17)): x,y=N.P(N.tg-k,q);put('palm',x,y,N.zs-.2,q,.8)
     return I,C,B,town,naung
+# ---------------------------------------------------------------- historic places, posts and bells, at their surveyed OpenStreetMap points
+NODE={e['id']:((e['lon']-LO)*K,(e['lat']-LA)*110660) for e in E if e['type']=='node' and e.get('tags')}
+POSTS=[('sun',4419534529),('mon',4419534526),('mon',4419534527),('tue',4419447860),('wed',4419447861),('wed',4419447864),('sat',4419447863),('thu',4419534530),('thu',4419534531),('rahu',4419534528),('fri',4419534524),('fri',4419534525)]
+def rites(I,C,B):
+    """Adds what visitors use on the terrace; returns the lists the browser needs."""
+    PL=XY(BY[779515064])[:-1];S0=ST
+    def edge(x,y):                                              # distance to the plinth outline, negative inside
+        d=1e9
+        for (x0,y0),(x1,y1) in zip(PL,PL[1:]+PL[:1]):
+            L=(x1-x0)**2+(y1-y0)**2;t=min(1,max(0,((x-x0)*(x1-x0)+(y-y0)*(y1-y0))/L));d=min(d,math.hypot(x-x0-t*(x1-x0),y-y0-t*(y1-y0)))
+        return -d if inside(PL+PL[:1],x,y) else d
+    def room(x,y,r):
+        if edge(x,y)<r+.1 or rect_out(x,y)>-r-1: return False
+        if any(abs(S.TS(x,y)[1])<6.4+r and S.TS(x,y)[0]>-14.5-r for S in S0): return False
+        if any(math.hypot(x-c[0],y-c[1])<c[2]+r+.15 for c in C): return False
+        for b in B:
+            X,Y,c,s=x-b[0],y-b[1],math.cos(b[2]),math.sin(b[2])
+            if max(abs(X*c+Y*s)-b[3],abs(-X*s+Y*c)-b[4])<r+.15: return False
+        return True
+    H=[(p[0],p[1],p[3],10.1*p[4]) for p in I['hall']]
+    def steps(x,y): return any(max(abs((x-a)*math.cos(r)+(y-b)*math.sin(r)),abs(-(x-a)*math.sin(r)+(y-b)*math.cos(r)))<w+.3 for a,b,r,w in H)   # on the steps of a devotional hall
+    def spot(x,y,r,far=9.):                                     # nearest free place to a surveyed point
+        for q in range(int(far/.25)):
+            n=max(1,q*5)
+            for i in range(n):
+                a=i*2*math.pi/n;u,v=x+q*.25*math.cos(a),y+q*.25*math.sin(a)
+                if room(u,v,r): return u,v
+        raise SystemExit('no room at %.1f %.1f'%(x,y))
+    def put(k,x,y,z=0,r=0,sx=1,sy=None,sz=None): I.setdefault(k,[]).append([round(v,3) for v in(x,y,z,r,sx,sy or sx,sz or sx)])
+    def take(k,x,y,far=6.):                                     # remove the stand-in pavilion that is nearest to a point
+        i=min(range(len(I[k])),key=lambda i:math.hypot(I[k][i][0]-x,I[k][i][1]-y));p=I[k][i];assert math.hypot(p[0]-x,p[1]-y)<far,(k,x,y);del I[k][i];return p
+    out=dict(posts=[],bells=[],pots=[],moved=[])
+    # the two great bells hang in their own pavilions instead of an altar
+    for key,nd,k in(('singu',4419547588,1.),('tharra',4419569939,1.205)):            # 24 t and 42 t: the second is scaled by the cube root of the weights
+        x,y=NODE[nd];p=take('tazM',x,y);I.setdefault('tazB',[]).append(p);j=next(j for j,b in enumerate(B) if abs(b[0]-p[0])<.01 and abs(b[1]-p[1])<.01);del B[j]
+        c,s=math.cos(p[3]),math.sin(p[3])
+        for ix in range(-1,2):
+            for iy in range(-1,2):
+                if ix or iy: a,b=ix*7.6*p[4],iy*7.6*p[5];C.append([round(p[0]+a*c-b*s,2),round(p[1]+a*s+b*c,2),.38])
+        r=p[3];z=.5*p[6];put('bellframe',p[0],p[1],z,r,k);put('bell',p[0],p[1],z+2.62*k,r,k);C.append([p[0],p[1],1.02*k])
+        for q in(-1,1): C.append([round(p[0]+q*1.55*k*c,2),round(p[1]+q*1.55*k*s,2),.32])
+        out['bells'].append(dict(key=key,x=p[0],y=p[1],z=round(z,3),r=r,k=k))
+    x,y=NODE[4419569938];p=take('tazS',x,y);I.setdefault('inscr',[]).append(p)                       # Dhammazedi slabs
+    x,y=NODE[3978301045];p=take('tazM',x,y);out['replica']=[round(p[0],2),round(p[1],2)];j=next(j for j,b in enumerate(B) if abs(b[0]-p[0])<.01 and abs(b[1]-p[1])<.01);del B[j];C.append([p[0],p[1],3.1])
+    x,y=NODE[4419552356];x,y=spot(x,y,3.4);put('foot',x,y,0,A0);B.append([x,y,A0,2.7,2.7,0]);out['foot']=[round(x,2),round(y,2)]
+    q=XY(BY[444474230]);x,y=obb(q)[:2];x,y=spot(x,y,3.2);put('well',x,y,0,A0);B.append([x,y,A0,2.8,2.8,0]);out['well']=[round(x,2),round(y,2)]
+    for n in(4419423175,4419423180,4419423186,4419552355,4419569934,4419569935):
+        x,y=NODE[n]
+        if rect_out(x,y)>-2.5: d=rect_out(x,y)+4.2;x-=d*x/math.hypot(x,y);y-=d*y/math.hypot(x,y)
+        try: x,y=spot(x,y,2.9)
+        except SystemExit: print('bodhi skipped',n);continue
+        put('bodhi',x,y,0,n%7,.86);C.append([round(x,2),round(y,2),2.65]);out.setdefault('bodhi',[]).append([round(x,2),round(y,2)])
+    # twelve planetary posts, image facing the visitor, a lamp rack on one side and an incense pot on the other
+    for d,n in POSTS:
+        x0,y0=NODE[n];x,y=spot(x0,y0,1.45);r=face(x,y);c,s=math.cos(r),math.sin(r);at=lambda a,b:(x+a*c-b*s,y+a*s+b*c);C.append([round(x,2),round(y,2),1.36]);k=.36
+        put('post',x,y,0,r);put('a_'+d,*at(0,-.80),.36,r,.74);I.setdefault('bimages',[]).append([round(v,3) for v in(*at(0,-.05),.62,r,k,k,k)]);e=dict(d=d,x=round(x,2),y=round(y,2),r=round(r,4))
+        best=None
+        for sd in(1,-1):
+            for a in(2.55,2.8,3.1,3.5,4.):
+                for b in(-.2,.3,.8,-.7,-1.2):
+                    q=at(sd*a,b)
+                    if best is None and not any(steps(*at(sd*a+t,b)) for t in(-.95,.95)) and all(room(*at(sd*a+t,b),.34) for t in(-.7,0,.7)): best=(sd,*q)
+        if best: put('rack',best[1],best[2],0,r);C+= [[round(best[1]+t*c,2),round(best[2]+t*s,2),.34] for t in(-.62,0,.62)];e['rack']=[round(best[1],3),round(best[2],3)]
+        sd=-best[0] if best else 1
+        for a,b in((1.95,-.7),(2.2,-.3),(2.2,.4),(2.5,0),(3.,0)):
+            q=at(sd*a,b)
+            if room(*q,.3) and not steps(*q): e['pot']=[round(q[0],2),round(q[1],2)];break
+        out['posts'].append(e);print(d,'moved %.1f m'%math.hypot(x-x0,y-y0),'rack' if best else 'NO RACK','pot' if 'pot' in e else 'NO POT')
+    q=XY(BY[444477582])[:-1];out['aung']=[[round(a,2) for a in p] for p in q];I['aung']=[[0,0,0,0,1,1,1]]
+    return out
+def plan():                                                     # surveyed outlines for the visitor's map
+    r=lambda q:[[round(a,1) for a in p] for p in q];M=dict(bld=[],water=[],road=[],steps=[])
+    for e in E:
+        t=e.get('tags',{})
+        if e['type']!='way' or 'geometry' not in e: continue
+        q=XY(e);x=sum(p[0] for p in q)/len(q);y=sum(p[1] for p in q)/len(q)
+        if t.get('natural')=='water': M['water'].append(r(q))
+        elif t.get('highway') in WID and min(math.hypot(*p) for p in q)<420: M['road'].append([WID[t['highway']],r(q)])
+        elif t.get('building') and math.hypot(x,y)<330 and area(q)>3: M['bld'].append([1 if rect_out(x,y)<0 else 0,r(q)])
+    return M
 if __name__=='__main__':
     I,C,B,town,naung=build()
     out=dict(inst=I,circles=C,boxes=[[round(v,3) for v in b] for b in B],plinth=[[round(a,2) for a in p] for p in XY(BY[779515064])[:-1]],rect=RECT,naung=naung,
         stairs=[dict(key=S.key,ox=S.o[0],oy=S.o[1],a=S.a,nb=S.nb,nst=S.nst,bay=BAY,t1=S.t1,tg=S.tg,zl=S.zl,zs=S.zs,rise=.17,tread=.35) for S in ST])
+    fresh=rites(I,C,B);out['boxes']=[[round(v,3) for v in b] for b in B];out['rites']=fresh;out['plan']=plan();out['nodes']={str(n):[round(a,1) for a in NODE[n]] for n in NODE if math.hypot(*NODE[n])<235}
     alt=[]                                                       # Buddha images on the altars, true to proportion whatever the hall's stretch
     for n,(a,yb,ev) in dict(hall=(9,5.58,6.),tazS=(4.5,2.475,3.8),tazM=(8,4.4,5.),tazL=(12,3.575,5.)).items():
         for x,y,z,r,sx,sy,sz in I[n]:
