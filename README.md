@@ -15,7 +15,9 @@ npm run dev
 
 ထို့နောက် <http://localhost:5230> ကို ဖွင့်ပါ။
 
-ထုတ်ဝေရန် build လုပ်လျှင် `dist/` ထဲတွင် ရမည်။
+အွန်လိုင်းတွင် ကြည့်ရန်: https://kyawnyeinphyo.github.io/shwedagon_explore/
+
+ထုတ်ဝေရန် build လုပ်လျှင် `dist/` ထဲတွင် ရမည်။ Model များကို `blender/pack.mjs` က အလိုအလျောက် ချုံ့ပေးသည်။ GitHub Pages သည် `gh-pages` branch ထဲရှိ `dist/` ဖိုင်များကို ပြသည်။
 
 ```bash
 npm run build

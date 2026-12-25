@@ -173,7 +173,7 @@ def _column(m,z,h,r,green,n,shaft='goldp'):
     m.lathe(ring(r*1.04,z+1.34,.10,.05),n,'gold');relief(m,r*1.09,r*1.06,z+1.43,z+1.82,n);m.lathe(ring(r*1.02,z+1.81,.10,.05),n,'gold')
     m.lathe([(r,z+1.90),(r*.985,z+1.9+(h-2.7)*.5),(r*.92,z+h-.80)],n,shaft);m.lathe(ring(r*.92,z+h-.82,.09,.05),n,'gold');relief(m,r*.98,r*1.40,z+h-.74,z+h-.16,n);m.petals(r*.94,z+h-.72,.40,12,'gold',out=.26);m.lathe([(r*1.40,z+h-.17),(r*1.52,z+h-.12),(r*1.50,z+h-.05),(r*1.62,z+h)],n,'gold')
 def spandrel(m,x0,x1,y,z,h,axis='x'):                       # pierced wooden arch between two columns
-    P=[];U=[];K=14
+    P=[];U=[];K=round(14*__import__('geo').DETAIL);e=min(.12,.12*h);x0-=e;x1+=e            # the ends run into the columns
     for i in range(K+1):
         t=i/K;x=x0+(x1-x0)*t;d=h*(.28+.72*abs(2*t-1)**2.4)
         f=(lambda x,z:V(x,y,z)) if axis=='x' else (lambda x,z:V(y,x,z));P.append([f(x,z-d),f(x,z)]);U.append([(x/1.6,(z-d)/1.6),(x/1.6,z/1.6)])
@@ -227,32 +227,7 @@ def bay(seed=1,aisle=11.,nave=5.2,west=False):
         for c in range(3): y=y0-S*(c+.5)/3;m.box(-nave,y-.12,8.75+k,nave,y+.12,9.05+k,'wood')
         m.lathe([(.02,8.4+k),(.16,8.35+k),(.24,8.1+k),(.2,8.0+k)],10,'lampw',False) if j==1 else None
         with m.at(0,y0-S/2,0): m.tube([V(0,0,8.8+k),V(0,0,7.3+k)],.015,'gold',4);m.ball((0,0,7.15+k),.17,'glow',10,6)
-    if west: return m
-    # stalls along both aisles
-    pal=['cR','cY','cG','cB','cP','cW','cO'];cl=['redl','cream2','woodr','greenl','whiteg','redl','woodr']
-    for sx in(-1,1):
-        for i in range(4):
-            y=-2.2-i*4.3
-            if y-1.7<-LAND: continue
-            x=sx*7.6;m.box(x-1.0,y-1.6,0,x+1.0,y+1.6,.78,'wood');m.box(x-1.08,y-1.68,.70,x+1.08,y+1.68,.84,cl[r.randrange(7)])
-            for st in range(2):
-                X=x+sx*(.45+.5*st);m.box(X-.22,y-1.5,.84,X+.28,y+1.5,1.12+.32*st,'wood')
-            for _ in range(64):
-                px=x-sx*.6+sx*r.random()*1.3;py=y+r.uniform(-1.45,1.45);d=(px-x)*sx;zz=.84 if d<.2 else 1.12 if d<.7 else 1.44;q=r.random();mt=pal[r.randrange(7)]
-                if q<.35: g=r.uniform(.45,.85);m.lathe([(.05*g,zz),(.09*g,zz+.05*g),(.08*g,zz+.12*g),(.035*g,zz+.19*g),(.05*g,zz+.24*g)],8,r.choice(['gold2','whiteg','bark','cW','gold2',mt]))
-                elif q<.6:
-                    for f in range(7): m.ball((px+r.uniform(-.07,.07),py+r.uniform(-.07,.07),zz+.17+r.random()*.09),.034,mt if f%3 else 'cW',5,4)
-                    m.lathe([(.04,zz),(.055,zz+.16)],7,'cW')
-                elif q<.75: m.add(TOY,trans(px,py,zz))
-                else: g=r.uniform(.04,.08);m.box(px-g,py-g*1.3,zz,px+g,py+g*1.3,zz+r.uniform(.02,.13),r.choice(['woodr','cream2','bark','gold2',mt]))
-            m.tube([V(x+sx*.9,y-1.6,2.45),V(x+sx*.9,y+1.6,2.45)],.02,'bark',4)
-            for q in range(13):                                    # garlands and beads hanging at the back
-                Y0=y-1.5+q*.25;L=r.uniform(.35,.85);mt=r.choice(['cW','cO','cY','bark','cR','gold2']);m.tube([V(x+sx*.88,Y0,2.45),V(x+sx*.86,Y0+.02,2.45-L),V(x+sx*.86,Y0+.07,2.42-L),V(x+sx*.88,Y0+.10,2.45)],.016,mt,4)
-            m.tube([V(x,y,4.6),V(x,y,3.0)],.012,'gold',4);m.ball((x,y,2.92),.1,'glow',8,5)
     return m
-def _toy():
-    m=Mesh();m.lathe([(.11,0),(.11,.04),(.07,.07),(.05,.13),(.02,.2),(.003,.33)],7,'gold2');return m
-TOY=_toy()
 def shrine(seed=0):                                         # planetary / donor shrine topped by a slender stupa, 3.4 m plan
     m=Mesh();p=redent(1.55,2,.14)
     m.loft([at_z(p,1.1,0),at_z(p,1.1,.3),at_z(p,1.02,.4),at_z(p,1.02,.75),at_z(p,1.08,.85),at_z(p,1.08,1.0)],'gold2');k=1.12
@@ -277,12 +252,12 @@ def bouquet(m,x,y,z,s=0):                                  # vase flowers: stems
         a=j*2.4+s;t=.10+.075*(j%3)*(j>0);h=.30-.055*(j%3)+r.uniform(-.02,.03);p=V(x+math.cos(a)*t,y+math.sin(a)*t,z+h);m.tube([V(x,y,z-.02),V(x+math.cos(a)*t*.4,y+math.sin(a)*t*.4,z+h*.55),p],.004,'cG',3);blossom(m,p,(math.cos(a)*t*4,math.sin(a)*t*4-.25,.75),r.uniform(.052,.072),C[(s+j)%6],7,r.random())
     for j in range(7):
         a=j*.9+s*.7;l=r.uniform(.13,.20);u=V(math.cos(a),math.sin(a),0);v=V(-math.sin(a),math.cos(a),0);b=V(x,y,z+.03);P=[b,b+u*l*.55+V(0,0,l*.75)-v*.028,b+u*l*1.1+V(0,0,l*.85),b+u*l*.55+V(0,0,l*.75)+v*.028];m.face(P,'cG');m.face(P[::-1],'cG')
-def tazaung(a,b,eave=5.,tiers=5,tower=.42,walls=False,altar=True,sp=1.6):   # pavilion, half sizes a,b
+def tazaung(a,b,eave=5.,tiers=5,tower=.42,walls=False,altar=True,sp=1.6,cn=14):   # pavilion, half sizes a,b
     m=Mesh();m.box(-a-.5,-b-.5,0,a+.5,b+.5,.25,'white','marble2',False);m.box(-a-.1,-b-.1,.25,a+.1,b+.1,.5,'white','marble2',False)
     nx=max(2,round(2*a/3.6));ny=max(2,round(2*b/3.6));q=.5
     for i in range(nx+1):
         for j in range(ny+1):
-            if i in(0,nx) or j in(0,ny): column(m,-a*.95+1.9*a*i/nx,-b*.95+1.9*b*j/ny,q,eave-q,.24,n=10)
+            if i in(0,nx) or j in(0,ny): column(m,-a*.95+1.9*a*i/nx,-b*.95+1.9*b*j/ny,q,eave-q,.24,n=cn)
     for s in(-1,1):
         for i in range(nx): x0,x1=-a*.95+1.9*a*i/nx,-a*.95+1.9*a*(i+1)/nx;spandrel(m,x0+.3,x1-.3,s*b*.95,eave,.95)
         for j in range(ny): y0,y1=-b*.95+1.9*b*j/ny,-b*.95+1.9*b*(j+1)/ny;spandrel(m,y0+.3,y1-.3,s*a*.95,eave,.95,'y')

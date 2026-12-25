@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
 import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
 import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
-import {Occlusion,Lens} from './post.js';
+import {Occlusion,Lens,Meter} from './post.js';
 import {makeMaterials,U,personDepth} from './materials.js';
 import {Crowd,MONK,gait} from './crowd.js';
 import {Sky,yangonNow} from './sky.js';
@@ -19,6 +20,7 @@ import {Rites} from './rites.js';
 import {Trees} from './trees.js';
 import {Birds} from './birds.js';
 import {Plan} from './map.js';
+import {Bounce} from './bounce.js';
 import {locate} from './places.js';
 const $=s=>document.querySelector(s),mobile=matchMedia('(pointer:coarse)').matches,q=new URLSearchParams(location.search);
 const R=new THREE.WebGLRenderer({canvas:$('#c'),antialias:false,powerPreference:'high-performance'});let ratio=Math.min(devicePixelRatio,mobile?1.25:1.5);
@@ -30,16 +32,18 @@ THREE.ShaderChunk.map_fragment=THREE.ShaderChunk.map_fragment.replace('texture2D
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(62,1,.12,1600);cam.rotation.order='YXZ';
 const man=new THREE.LoadingManager();man.onProgress=(u,a,b)=>{$('.bar i').style.width=a/b*100+'%';};man.onError=u=>{$('#msg').textContent='ဖွင့်မရပါ: '+u;};
 const M=makeMaterials(R,man,mobile),sky=new Sky(scene,R);if(mobile)sky.sun.shadow.mapSize.set(2048,2048);
-const comp=new EffectComposer(R,new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:mobile?2:4,depthTexture:new THREE.DepthTexture(4,4)}));comp.addPass(new RenderPass(scene,cam));const occ=new Occlusion(cam,mobile?8:12,mobile?8:18);comp.addPass(occ);const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.22,.55,1.0);comp.addPass(bloom);comp.addPass(new OutputPass());const lens=new ShaderPass(Lens);comp.addPass(lens);
+const comp=new EffectComposer(R,new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,samples:mobile?2:4,depthTexture:new THREE.DepthTexture(4,4)}));comp.addPass(new RenderPass(scene,cam));const occ=new Occlusion(cam,mobile?8:12,mobile?8:18);comp.addPass(occ);const meter=new Meter();const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.22,.55,1.0);comp.addPass(bloom);comp.addPass(new OutputPass());const lens=new ShaderPass(Lens);comp.addPass(lens);
 function size(){const w=innerWidth,h=innerHeight;R.setPixelRatio(Math.min(devicePixelRatio,mobile?2:2.5));comp.setPixelRatio(ratio);R.setSize(w,h,false);comp.setSize(w,h);cam.aspect=w/h;if(mir)mir.setSize(Math.round(w*ratio*.4),Math.round(h*ratio*.4));cam.fov=w<h?74:62;cam.updateProjectionMatrix();}addEventListener('resize',size);
 // ---------- world
-const lamps=[],PG={};const lods=[],far=[],bells=[[],[]],FINE={zedi:[24,10],zediw:[24,4],shrine:[20,6],tazS:[20,2],tazM:[22,2],post:[16,2]};let birds,W,LY,images,crowd,hero,dust,glare,rites,plan,places;const sound=new Sound();
+const lamps=[],PG={};const lods=[],far=[],bells=[[],[]],FINE={zedi:[24,10],zediw:[24,4],shrine:[20,6],tazS:[20,2],tazM:[22,2],post:[16,2],stall0:[11,4],stall1:[11,4],stall2:[11,4]};let bounce,birds,W,LY,images,crowd,hero,dust,glare,rites,plan,places;const sound=new Sound();
 const sectors=(P,M)=>{const G={};P.forEach((p,i)=>{const r=Math.hypot(p[0],p[1]),k=Math.floor((Math.atan2(p[1],p[0])+Math.PI)/6.2832*7.999)+(r>170?8:0);(G[k]??=[]).push(M[i]);});return Object.values(G);};
+// the published site carries the models gzipped (blender/pack.mjs); the working copies are plain
+async function model(G,n){const u=`./models/${n}.glb`;man.itemStart(u);try{const r=await fetch(u);if(!r.ok)throw r.status;let b=await r.arrayBuffer();const h=new Uint8Array(b,0,2);if(h[0]===0x1f&&h[1]===0x8b)b=await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();return await G.parseAsync(b,'./models/');}catch(e){man.itemError(u);throw e;}finally{man.itemEnd(u);}}
 async function load(){
-  const L=await(await fetch('./layout.json')).json(),G=new GLTFLoader(man);// incense pots stand on the side the altar light hangs, a step further out from the image
+  const L=await(await fetch('./layout.json')).json(),G=new GLTFLoader(man).setMeshoptDecoder(MeshoptDecoder);// incense pots stand on the side the altar light hangs, a step further out from the image
   const im=[...L.inst.bimage,...L.inst.bimagem],pots=L.altar.map(p=>{let b=im[0],d=1e9;for(const i of im){const k=(i[0]-p[0])**2+(i[1]-p[1])**2;if(k<d){d=k;b=i;}}d=Math.sqrt(d)||1;return[p[0]+(p[0]-b[0])/d*.25,p[1]+(p[1]-b[1])/d*.25];});for(const p of L.rites.posts)if(p.pot)pots.push(p.pot);for(const p of pots)L.circles.push([p[0],p[1],.26]);LY=L;L.inst.stupa=[[0,0,0,0,1,1,1],[...L.rites.replica,0,0,.052,.052,.052]];W=new Walk(L);furnish(L);
   const TR={treea:[],treeb:[],treec:[],palm:L.inst.palm};for(const p of L.inst.tree){const h=Math.abs(Math.sin(p[0]*12.9898+p[1]*78.233)*43758.5)%1;TR[h<.34?'treea':h<.74?'treeb':'treec'].push(p);}delete L.inst.tree;delete L.inst.palm;
-  const people=['mwalk','mwalk2','wwalk','wwalk2','monk','mpray','wpray','msit','wsit'].flatMap(n=>[n,n+'_hi']),BG={},names=[...Object.keys(L.inst).filter(n=>n!=='bimages'),'bimagelo','site',...Object.keys(TR).flatMap(n=>n==='palm'?[n,'palm_hi']:[n,n+'_hi',n+'_far']),...people,...Object.keys(FINE).map(n=>n+'_hi')],glb=await Promise.all(names.map(n=>G.loadAsync(`./models/${n}.glb`)));
+  const people=['mwalk','mwalk2','wwalk','wwalk2','monk','mpray','wpray','msit','wsit'].flatMap(n=>[n,n+'_hi']),BG={},names=[...Object.keys(L.inst).filter(n=>n!=='bimages'),'bimagelo','site',...Object.keys(TR).flatMap(n=>n==='palm'?[n,'palm_hi']:[n,n+'_hi',n+'_far']),...people,...Object.keys(FINE).map(n=>n+'_hi')],glb=await Promise.all(names.map(n=>model(G,n)));
   const all={};names.forEach((n,i)=>{const meshes=all[n]=[];glb[i].scene.updateMatrixWorld(true);glb[i].scene.traverse(o=>{if(o.isMesh)meshes.push(o);});if(/^(tree|palm)/.test(n))return;if(n.startsWith('bimage')){BG[n]=meshes;return;}if(n.endsWith('_hi')&&FINE[n.slice(0,-3)])return;if(people.includes(n)){PG[n]=meshes[0].geometry;return;}const onTop=!/bay|gate|chinthe|spire|tree|palm|site|bimage/.test(n);
     const place=L.inst[n]||[[0,0,0,0,1,1,1]],mats=place.map(p=>new THREE.Matrix4().compose(new THREE.Vector3(p[0],p[2],-p[1]),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),p[3]),new THREE.Vector3(p[4],p[6],p[5])));
     if(FINE[n]){lods.push([n,place,mats]);return;}
@@ -47,11 +51,11 @@ async function load(){
       if(!g.attributes.color)console.warn('no ao',n,m.name);
       if(place.length>8)for(const grp of sectors(place,mats)){const I=new THREE.InstancedMesh(g,m,grp.length);grp.forEach((x,k)=>I.setMatrixAt(k,x.clone().multiply(o.matrixWorld)));I.castShadow=cast;I.receiveShadow=true;I.computeBoundingSphere();if(onTop)I.layers.enable(1);scene.add(I);}
       else mats.forEach((x,k)=>{const I=new THREE.Mesh(g,m);I.matrixAutoUpdate=false;I.matrix.copy(x).multiply(o.matrixWorld);if(n==='bell'){I.userData.m0=I.matrix.clone();bells[k].push(I);}if(/^a_|rack|bell/.test(n)){I.userData.p=place[k];far.push(I);}I.castShadow=cast;I.receiveShadow=true;if(onTop)I.layers.enable(1);scene.add(I);});}});
-  lods.forEach(([n,p,m],i)=>{lods[i]=new Lod(scene,M,all[n],all[n+'_hi'],p,m,...FINE[n],k=>!['glow','marble'].includes(k));});
+  lods.forEach(([n,p,m],i)=>{lods[i]=new Lod(scene,M,all[n],all[n+'_hi'],p,m,...FINE[n],k=>!n.startsWith('stall')&&!['glow','marble'].includes(k));});
   for(const n in TR)lods.push(new Trees(scene,M,[all[n+'_hi'],all[n],all[n+'_far']??all[n]],TR[n],mobile?16:30,mobile?2:6,mobile?45:85,mobile?14:34,k=>k!=='glow'));
   images=new Images(scene,BG,M,L.inst);
   W.S.forEach((t,k)=>{for(let i=0;i<t.nb;i++)for(const u of[3.7,11.2,18.6]){const[x,y]=W.P(k,i*t.bay+u,0);lamps.push([x,W.height(x,y)+5.4,-y]);}for(const u of[2.5,10.5,18.5]){const[x,y]=W.P(k,t.tg-u,0);lamps.push([x,t.zl+4.4,-y]);}for(const[u,v]of[[24,-14],[24,14]]){const[x,y]=W.P(k,t.tg+u,v);lamps.push([x,W.height(x,y)+7.5,-y,2]);}});
-  for(const l of lods)l.update(new THREE.Vector3(0,900,0));scene.updateMatrixWorld();W.floor=floorMap(R,scene);
+  for(const l of lods)l.update(new THREE.Vector3(0,900,0));scene.updateMatrixWorld();W.floor=floorMap(R,scene);bounce=new Bounce(W);
   crowd=new Crowd(scene,PG,M.person,W,mobile?.5:1);hero=makeHero();birds=new Birds(scene,W,crowd.ringP,mobile?20:44);
   for(const p of L.inst.lamp)lamps.push([p[0],6.6,-p[1]]);for(const p of L.altar)lamps.push([p[0],p[2],-p[1],1]);
   const smoke=makeSmoke(scene,pots.map(([x,y])=>[x,W.height(x,y),-y]));rites=new Rites({scene,M,L,W,me,sound,lamps,bells,smoke,images,pots:pots.map(([x,y])=>[x,y,W.height(x,y)]),say});places=locate(L);plan=new Plan(L,places,{me,my,visit,walk:walkTo});dust=makeDust(scene,mobile?350:900);glare=makeGlare(scene,L.inst.lamp.flatMap(p=>[-1.15,1.15].map(k=>[p[0]+k*Math.cos(p[3]),6.76,-p[1]-k*Math.sin(p[3])])));
@@ -117,7 +121,10 @@ function move(dt){
 }
 // ---------- time and interface
 let clock=null,shown=-1;const TIMES=[['ယခုအချိန်',null],['အရုဏ်',6.75],['နေ့လယ်',10.5],['ဆည်းဆာ',17.35],['ည',19.6]],my=n=>String(n).replace(/\d/g,d=>'၀၁၂၃၄၅၆၇၈၉'[d]);
-function setTime(h){sky.set(h);const n=sky.night;R.toneMappingExposure=THREE.MathUtils.lerp(.80,1.1,n);bloom.strength=.04+.10*n;M.glow.emissiveIntensity=1.2+1.6*n;M.glowg.emissiveIntensity=.17*n;U.uFlood.value=1.9*n;shown=h;}
+let base=.8,eye=1;
+// how far the eye opens: nothing changes on the open terrace, where the reference levels were measured
+function adjust(dt){if(meter.v===null)return;const n=sky.night,ref=THREE.MathUtils.lerp(-2.1-1.2*sky.low,-5.1,n),k=Math.min(THREE.MathUtils.lerp(2.3,1.5,n),Math.max(.92,2**((ref-meter.v)*.5)));eye+=(k-eye)*(1-Math.exp(-dt*(k<eye?2.6:1.3)));R.toneMappingExposure=base*eye;}
+function setTime(h){sky.set(h);const n=sky.night;base=THREE.MathUtils.lerp(.80,1.1,n);R.toneMappingExposure=base*eye;bloom.strength=.04+.10*n;M.glow.emissiveIntensity=1.2+1.6*n;M.glowg.emissiveIntensity=.17*n;U.uFlood.value=1.9*n;shown=h;}
 function tick(){const h=clock??yangonNow();if(Math.abs(h-shown)>.05)setTime(h);const m=Math.floor(h*60);$('#clock').textContent=`ရန်ကုန်စံတော်ချိန် ${my(String(m/60|0).padStart(2,0))}:${my(String(m%60).padStart(2,0))}`;}
 function sync(){document.querySelectorAll('#time button').forEach((b,i)=>b.classList.toggle('on',TIMES[i][1]===clock));$('#walk')?.classList.toggle('on',!!auto);$('#trav')?.classList.toggle('on',$('#places').classList.contains('open'));}
 function hideUI(v){$('#ui').classList.toggle('bare',v);if(v){$('#places').classList.remove('open');sync();}}
@@ -142,8 +149,8 @@ function clockStart(){if(!tq||gq||cnt%6)return false;gq=gl.createQuery();gl.begi
 function clockRead(){if(!gq||gwait++<2)return;if(!gl.getQueryParameter(gq,gl.QUERY_RESULT_AVAILABLE)){if(gwait>90){gl.deleteQuery(gq);gq=null;gwait=0;}return;}const v=gl.getQueryParameter(gq,gl.QUERY_RESULT)/1e6;if(!gl.getParameter(tq.GPU_DISJOINT_EXT)&&v>0&&v<120&&ft<60){gms=gn?gms+(v-gms)*.2:v;gn++;}gl.deleteQuery(gq);gq=null;gwait=0;}
 function adapt(){const old=ratio;roof=Math.min(9,roof*1.012);if(tq&&gn>12){if(gms>14.5||ft>24&&gms>12){roof=Math.min(roof,ratio*.99);ratio=Math.max(.75,ratio*Math.max(.8,Math.sqrt(12.5/gms)));}else if(gms<10&&ft<19&&ratio<Math.min(rmax,roof)-.02)ratio=Math.min(rmax,roof,ratio*Math.min(1.12,Math.sqrt(12/gms)));}else if(!tq&&ft>21&&ft<150)ratio=Math.max(.8,ratio*.85);
   if(ratio!==old){size();gn=0;}}
-let prev=0,ft=16,cnt=0;function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-prev)/1000);ft+=((t-prev)-ft)*.05;prev=t;if(!W)return;clockRead();if(playing){move(dt);sound.update(dt,me);if(cnt%12===0||fresh)prompts();if(cnt%10===0)plan.tick();}sky.sky.material.uniforms.uT.value=t/1000;U.uTime.value=t/1000%3600;lens.uniforms.uS.value=t%977;crowd.update(dt,cam,me);birds.update(dt,me,sky.night,crowd.walkers);if(cnt%8===0||fresh){fresh=false;images.update(cam.position);for(const l of lods)l.update(cam.position);for(const I of far)I.visible=(I.userData.p[0]-cam.position.x)**2+(I.userData.p[1]+cam.position.z)**2<4900;}rites.fm.uniforms.uN.value=sky.night;sky.follow(cam.position);if(cnt%3===0)sky.sun.shadow.needsUpdate=true;lights();air(t/1000%3600);const tm=clockStart();mirror();if(cnt++%60===0)tick();
-  if(playing&&cnt%150===0&&!q.has('fix'))adapt();comp.render();if(tm)gl.endQuery(tq.TIME_ELAPSED_EXT);}
+let prev=0,ft=16,cnt=0;function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-prev)/1000);ft+=((t-prev)-ft)*.05;prev=t;if(!W)return;clockRead();if(playing){move(dt);sound.update(dt,me);if(cnt%12===0||fresh)prompts();if(cnt%10===0)plan.tick();}sky.sky.material.uniforms.uT.value=t/1000;U.uTime.value=t/1000%3600;lens.uniforms.uS.value=t%977;crowd.update(dt,cam,me);birds.update(dt,me,sky.night,crowd.walkers);if(cnt%8===0||fresh){fresh=false;images.update(cam.position);for(const l of lods)l.update(cam.position);for(const I of far)I.visible=(I.userData.p[0]-cam.position.x)**2+(I.userData.p[1]+cam.position.z)**2<4900;}rites.fm.uniforms.uN.value=sky.night;sky.follow(cam.position);if(cnt%3===0)sky.sun.shadow.needsUpdate=true;lights();air(t/1000%3600);if(cnt%12===1)bounce.update(R,sky);const tm=clockStart();mirror();if(cnt++%60===0)tick();
+  if(playing&&cnt%150===0&&!q.has('fix'))adapt();occ.metering=cnt%15===0?meter:null;comp.render();if(occ.metering)meter.read(R);adjust(dt);if(tm)gl.endQuery(tq.TIME_ELAPSED_EXT);}
 size();await load();ui();setTime(yangonNow());go(PLACES[0][1]());move(.016);await R.compileAsync(scene,cam);requestAnimationFrame(frame);$('#msg').hidden=true;$('.bar').hidden=true;$('#go').hidden=false;
 $('#go').onclick=()=>{playing=true;sound.start();$('#load').classList.add('off');$('#ui').hidden=false;};
-window.__S={birds,rites,plan,places,visit,walkTo,lods,prompts,sound,images,THREE,lamps,AIR,comp,mirror,crowd,hero,U,M,me,go,W,R,scene,cam,sky,PLACES,move,setClock:h=>{clock=h;tick();},view(x,y,z,yaw,pitch){playing=false;cam.position.set(x,z,-y);cam.rotation.set(pitch*DEG,yaw*DEG,0);},ft:()=>ft,perf:()=>({ft,gms,gn,ratio,tq:!!tq})};
+window.__S={meter,occ,adjust,eye:v=>{if(v)eye=v;return eye;},bounce,air,lights,far,birds,rites,plan,places,visit,walkTo,lods,prompts,sound,images,THREE,lamps,AIR,comp,mirror,crowd,hero,U,M,me,go,W,R,scene,cam,sky,PLACES,move,setClock:h=>{clock=h;tick();},view(x,y,z,yaw,pitch){playing=false;cam.position.set(x,z,-y);cam.rotation.set(pitch*DEG,yaw*DEG,0);},ft:()=>ft,perf:()=>({ft,gms,gn,ratio,tq:!!tq})};

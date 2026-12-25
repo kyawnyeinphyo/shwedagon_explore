@@ -22,7 +22,7 @@ void main(){vec4 c=texture2D(tC,vUv);float z=dz(vUv),s=0.,w=0.;for(int y=-2;y<2;
  vec3 b=vec3(0.);w=0.;for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 u=vUv+(vec2(x,y)+.5)*uPx*2.;float k=1./(.03+abs(dz(u)-z)/z*3.);b+=texture2D(tB,u).rgb*k;w+=k;}c.rgb+=b/w;gl_FragColor=c;}`}));}
   setSize(w,h){this.rt.setSize(Math.max(1,w>>1),Math.max(1,h>>1));this.U.uPx.value.set(2/w,2/h);this.beams.setSize(w,h);}
   render(R,wb,rb){const c=this.cam,t=Math.tan(c.fov*Math.PI/360);this.U.tD.value=rb.depthTexture;this.U.uNF.value.set(c.near,c.far);this.U.uP.value.set(t*c.aspect,t);
-    this.U.uCam.value.copy(c.matrixWorld);R.setRenderTarget(this.rt);this.a.render(R);this.beams.render(R);this.b.material.uniforms.tC.value=rb.texture;R.setRenderTarget(this.renderToScreen?null:wb);this.b.render(R);}
+    this.U.uCam.value.copy(c.matrixWorld);R.setRenderTarget(this.rt);this.a.render(R);this.beams.render(R);this.b.material.uniforms.tC.value=rb.texture;if(this.metering)this.metering.draw(R,rb.texture);R.setRenderTarget(this.renderToScreen?null:wb);this.b.render(R);}
 }
 // Lens, the last step, drawn at the full resolution of the screen whatever size the picture was rendered at: a sharp cubic resize,
 // contrast-adaptive sharpening that leaves already hard edges alone, slight corner fall-off and fine grain.
@@ -32,3 +32,13 @@ vec3 cubic(vec2 uv,vec2 z){vec2 p=uv*z-.5,f=fract(p),c=floor(p)+.5;vec2 a=f*(-.5
 void main(){vec2 z=vec2(textureSize(tDiffuse,0)),x=1./z;vec3 c=clamp(cubic(vUv,z),0.,1.),n=texture2D(tDiffuse,vUv+vec2(0.,x.y)).rgb,s=texture2D(tDiffuse,vUv-vec2(0.,x.y)).rgb,e=texture2D(tDiffuse,vUv+vec2(x.x,0.)).rgb,w=texture2D(tDiffuse,vUv-vec2(x.x,0.)).rgb;
  vec3 lo=min(c,min(min(n,s),min(e,w))),hi=max(c,max(max(n,s),max(e,w)));vec3 k=sqrt(clamp(min(lo,1.-hi)/max(hi,vec3(1e-3)),0.,1.))*(-1./mix(8.,5.,uSharp));c=clamp((c+(n+s+e+w)*k)/(1.+4.*k),0.,1.);
  vec2 d=vUv-.5;c*=1.-.34*dot(d,d);float g=fract(sin(dot(gl_FragCoord.xy+uS,vec2(12.9898,78.233)))*43758.5453)-.5;c+=g*.012*(1.-.6*dot(c,vec3(.33)));gl_FragColor=vec4(c,1.);}`};
+// Exposure meter: how bright the picture is before tone mapping, read back a few frames later. The eye opens under a roof and closes in the sun.
+export class Meter{
+  constructor(){this.v=null;this.busy=false;this.rt=new THREE.WebGLRenderTarget(16,12,{type:THREE.HalfFloatType,depthBuffer:false});this.b=new Uint16Array(16*12*4);
+    this.q=new FullScreenQuad(new THREE.ShaderMaterial({uniforms:{tC:{value:null}},vertexShader:vs,depthTest:false,depthWrite:false,fragmentShader:`uniform sampler2D tC;varying vec2 vUv;
+void main(){float s=0.;for(int i=0;i<36;i++){vec2 u=vUv+(vec2(float(i%6),float(i/6))-2.5)/6./vec2(16.,12.);s+=log2(clamp(dot(texture2D(tC,u).rgb,vec3(.2126,.7152,.0722)),.0005,4.));}gl_FragColor=vec4(s/36.);}`}));}
+  draw(R,t){this.q.material.uniforms.tC.value=t;const o=R.getRenderTarget();R.setRenderTarget(this.rt);this.q.render(R);R.setRenderTarget(o);}
+  sum(){let s=0,w=0;for(let j=0;j<12;j++)for(let i=0;i<16;i++){const k=1.2-Math.hypot((i-7.5)/8,(j-5.5)/6)*.6;s+=THREE.DataUtils.fromHalfFloat(this.b[(j*16+i)*4])*k;w+=k;}return this.v=s/w;}
+  read(R){if(this.busy)return;this.busy=true;R.readRenderTargetPixelsAsync(this.rt,0,0,16,12,this.b).then(()=>{this.sum();this.busy=false;},()=>{this.busy=false;});}
+  now(R){R.readRenderTargetPixels(this.rt,0,0,16,12,this.b);return this.sum();}
+}

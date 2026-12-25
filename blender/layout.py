@@ -128,6 +128,29 @@ def build():
         t,q=N.TS(p[0],p[1]);k=N.tg-t;return not(inside(NPAVE,q,k) or (8<q<25 and -20<k<21) or (-44<q<-9 and 0<k<64))
     town=[b for b in town if off((b['x'],b['y'])) and off((b['x']+b['a'],b['y'])) and off((b['x']-b['a'],b['y']))]
     I['tree']=[p for p in I['tree'] if off(p)];I['palm']=[p for p in I['palm'] if off(p)]
+    # houses the survey puts against a stairway or the terrace wall end where those begin
+    ca,sa=math.cos(math.radians(14.6)),math.sin(math.radians(14.6));keep=[]
+    for b in town:
+        for _ in range(40):
+            hit=None
+            for i in range(17):
+                for j in range(17):
+                    u,v=(i/8-1)*(b['a']+.9),(j/8-1)*(b['b']+.9);x,y=b['x']+u*ca-v*sa,b['y']+u*sa+v*ca
+                    if rect_out(x,y)<.5 or any(-5<t<S.tg+30 and abs(q)<(13 if t<S.t1 else 17.5) for S in ST for t,q in(S.TS(x,y),)): hit=hit or [0,0];hit[0]+=u;hit[1]+=v
+            if not hit: break
+            k=0 if abs(hit[0])/b['a']>abs(hit[1])/b['b'] else 1;s=-1 if hit[k]>0 else 1;d=min(.5,b['ab'[k]]*.2);b['ab'[k]]-=d;b['x']+=s*d*(ca if k==0 else -sa);b['y']+=s*d*(sa if k==0 else ca)
+        if not hit and min(b['a'],b['b'])>2: keep.append(b)
+        else: print('house left out',b)
+    town=keep
+    # shops on the landings, the ones across the aisle turned round
+    rs=random.Random(12)
+    for S in ST:
+        if S.key=='W': continue
+        for i in range(S.nb):
+            for j in range(4):
+                u=2.2+4.3*j
+                if u+1.7>BAY-S.nst*.35: continue
+                for q in(-1,1): x,y=S.P(BAY*i+u,q*7.6);put('stall%d'%rs.randrange(3),x,y,-S.drop*i,S.a+(0 if q>0 else math.pi))
     for k,q,n,a,b in((21,-28.7,'tazM',4.1,3.9),(39,-28.5,'tazL',15.,8.),(56,-29,'tazM',4.4,4.4)): x,y=N.P(N.tg-k,q);u,v=dict(tazM=(9.1,9.1),tazL=(13.1,7.6))[n];put(n,x,y,N.zs-.1,N.a+(math.pi/2 if n=='tazL' else 0),a/u,b/v,.95 if n=='tazL' else .9)
     for k,q in((7.5,12),(7.5,17),(23,15),(33,13.5),(8,-16),(1,-17)): x,y=N.P(N.tg-k,q);put('palm',x,y,N.zs-.2,q,.8)
     # crowns keep clear of houses, stairway roofs and the footbridges

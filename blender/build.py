@@ -386,7 +386,7 @@ def site():
     for i in range(nx):
         for j in range(ny): f.face([pt(i,j),pt(i+1,j),pt(i+1,j+1),pt(i,j+1)],'marble',[(a*L/nx,b*W/ny) for a,b in((i,j),(i+1,j),(i+1,j+1),(i,j+1))])
     fo=to_obj('floor',f,None);import mathutils;prox=[]
-    proto=dict(zedi=K.zedi(8,n=10),shrine=K.shrine(),hall=K.tazaung(9,9,6,4,.44,True),tazS=K.tazaung(4.5,4.5,3.8,3),tazM=K.tazaung(8,8,5,4),tazL=K.tazaung(12,6.5,5,4),topporch=topporch())
+    proto=dict(zedi=K.zedi(8,n=10),shrine=K.shrine(),hall=K.tazaung(9,9,6,4,.44,True),tazS=K.tazaung(4.5,4.5,3.8,3,cn=8),tazM=K.tazaung(8,8,5,4,cn=8),tazL=K.tazaung(12,6.5,5,4),topporch=topporch())
     proto['zediw']=proto['zedi'];proto['topporchr']=proto['topporch']
     for k,ms in proto.items():
         o=to_obj('px_'+k,ms,None)
@@ -399,7 +399,7 @@ def site():
 JOB={**{k+x:(lambda k=k,r=r:(__import__('people').person(k,r),dict(lim=None,angle=180),dict(floor=0,dist=.35,samples=48))) for k in('mwalk','mwalk2','wwalk','wwalk2','mpray','wpray','msit','wsit','monk') for x,r in(('',.06),('_hi',.45))},'chinthe':lambda:(chinthe(),dict(lim=None,angle=55),dict(floor=0)),'chinthen':lambda:(chinthe(True),dict(lim=None,angle=55),dict(floor=0)),'gate':lambda:(K.gate(),{},dict(floor=0)),'gateE':lambda:(K.gateE(),{},dict(floor=0)),'gateN':lambda:(K.gateN(),{},dict(floor=0)),'gateW':lambda:(K.gateW(),{},dict(floor=0)),'topporchr':lambda:(K.redden(topporch()),{},dict(floor=0)),
  **{'bay%d'%n:(lambda n=n:(K.setsteps(n),(K.bay(n,west=n==24),{},dict(others=[trans(0,-K.BAY*s,-K.DROP*s) for s in(-1,1)])))[1]) for n in(13,15,24,32)},
  **{n:(lambda q=q:(__import__('image').buddha(1.,q),dict(lim=None),dict(floor=0,dist=.5))) for n,q in dict(bimage=.9,bimagem=.30,bimagelo=.025).items()},'zedi':lambda:(K.zedi(8),dict(lim=None),dict(floor=0,dist=3)),'zediw':lambda:(K.zedi(8,True),dict(lim=None),dict(floor=0,dist=3)),'shrine':lambda:(K.shrine(),dict(lim=None),dict(floor=0,dist=3)),
- 'hall':lambda:(K.tazaung(9,9,6,7,.50,True),{},dict(floor=0)),'tazS':lambda:(K.tazaung(4.5,4.5,3.8,4,.45),{},dict(floor=0)),'tazM':lambda:(K.tazaung(8,8,5,5,.40),{},dict(floor=0)),'tazL':lambda:(K.tazaung(12,6.5,5,6,.5),{},dict(floor=0)),
+ 'hall':lambda:(K.tazaung(9,9,6,7,.50,True,cn=24),{},dict(floor=0)),'tazS':lambda:(K.tazaung(4.5,4.5,3.8,4,.45),{},dict(floor=0)),'tazM':lambda:(K.tazaung(8,8,5,5,.40),{},dict(floor=0)),'tazL':lambda:(K.tazaung(12,6.5,5,6,.5,cn=24),{},dict(floor=0)),
  'topporch':lambda:(topporch(),{},dict(floor=0)),'lamp':lambda:(lamp(),dict(lim=None),dict(dist=1)),
  'spire':lambda:(_spire(),{},dict(dist=3)),'stupa':lambda:(K.stupa(_rm(Y.XY(Y.BY[779515064])[:-1]),[p for p in _rm(Y.XY(Y.BY[539300472])[:-1])]),dict(lim=3.5),dict(floor=0,dist=9))}
 import holy as Q, geo as _geo
@@ -410,12 +410,13 @@ def _fine(f,k=2.):                                              # same model wit
         finally: _geo.DETAIL=1
     return g
 _L=dict(floor=0,lift=.45)
-for _n,_f,_a,_b in(('zedi',lambda:K.zedi(8),dict(lim=None),dict(dist=3)),('zediw',lambda:K.zedi(8,True),dict(lim=None),dict(dist=3)),('shrine',K.shrine,{},dict(dist=3)),('tazS',lambda:K.tazaung(4.5,4.5,3.8,4,.45),{},{}),('tazM',lambda:K.tazaung(8,8,5,5,.40),{},{}),('tazL',lambda:K.tazaung(12,6.5,5,6,.5),{},{})):
+for _n,_f,_a,_b in(('zedi',lambda:K.zedi(8),dict(lim=None),dict(dist=3)),('zediw',lambda:K.zedi(8,True),dict(lim=None),dict(dist=3)),('shrine',K.shrine,{},dict(dist=3)),('tazS',lambda:K.tazaung(4.5,4.5,3.8,4,.45),{},{}),('tazM',lambda:K.tazaung(8,8,5,5,.40),{},{}),('tazL',lambda:K.tazaung(12,6.5,5,6,.5,cn=24),{},{})):
     JOB[_n]=lambda f=_f,a=_a,b=_b:(f(),a,{**_L,**b})
     if _n!='tazL': JOB[_n+'_hi']=lambda f=_f,a=_a,b=_b,n=_n:(_fine(f,2.6 if n[0]=='z' else 1.8)(),a,{**_L,**b,'samples':32})
 JOB.update({'a_'+k:(lambda f=f:(f(),dict(lim=None),dict(floor=0,dist=.4,lift=.35))) for k,f in Q.ANIMALS.items()})
 JOB.update(potplant=lambda:(Q.potplant(),{},{**_L,'dist':1}),donate=lambda:(Q.donate(),{},{**_L,'dist':1}),waterpots=lambda:(Q.waterpots(),{},{**_L,'dist':1}),post=lambda:(Q.post(),{},{**_L,'dist':2}),post_hi=lambda:(_fine(Q.post,1.5)(),{},{**_L,'dist':2}),rack=lambda:(Q.rack(),dict(lim=.4),{**_L,'dist':1}),bell=lambda:(Q.bell(),dict(lim=None,angle=50),dict(dist=1,lift=.5)),bellframe=lambda:(Q.bellframe(),{},{**_L,'dist':2}),
  tazB=lambda:(Q.openpav(8,8,5,5,.40),{},_L),well=lambda:(Q.well(),{},_L),inscr=lambda:(Q.inscr(),{},_L),foot=lambda:(Q.foot(),{},_L),bodhi=lambda:(Q.bodhi(),dict(lim=None),{**_L,'dist':4}),aung=lambda:(Q.aung(Y.XY(Y.BY[444477582])[:-1]),dict(lim=None),None))
+for _k in range(3): JOB['stall%d'%_k]=lambda k=_k:(__import__('stalls').stall(k,False),{},{**_L,'dist':1.2});JOB['stall%d_hi'%_k]=lambda k=_k:(__import__('stalls').stall(k,True),dict(lim=None),{**_L,'dist':1.2,'samples':32})
 def _rm(q): return q if sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(q,q[1:]+q[:1]))>0 else q[::-1]
 def _win(m,b):
     A,B,H=b['a'],b['b'],b['h'];near=math.hypot(b['x'],b['y'])<330

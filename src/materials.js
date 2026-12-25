@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 const nd=new Uint8Array(32768);{let k=9;for(let i=0;i<32768;i++){k=k*16807%2147483647;nd[i]=k/2147483647*255;}}const n3=new THREE.Data3DTexture(nd,32,32,32);n3.format=THREE.RedFormat;n3.minFilter=n3.magFilter=THREE.LinearFilter;n3.wrapS=n3.wrapT=n3.wrapR=THREE.RepeatWrapping;n3.unpackAlignment=1;n3.needsUpdate=true;
-export const U={uN:{value:n3},uFlood:{value:0},uRefl:{value:null},uRM:{value:new THREE.Matrix4()},uRO:{value:0},uTime:{value:0},uSk:{value:null},uHr:{value:null}};
-const NOISE=`float gB=0.,gM=0.;vec2 gT=vec2(0.);
+export const U={uN:{value:n3},uFlood:{value:0},uRefl:{value:null},uRM:{value:new THREE.Matrix4()},uRO:{value:0},uTime:{value:0},uSk:{value:null},uHr:{value:null},uGI:{value:null},uGIk:{value:0}};
+const NOISE=`float gB=0.,gM=0.;vec2 gT=vec2(0.);uniform sampler2D uGI;uniform float uGIk;
+// light coming up from the ground around p (see bounce.js); h: height above it
+vec4 gi(vec2 p,float l){return textureLod(uGI,vec2(p.x,-p.y)/440.+.5,l);}
+vec3 giUp(vec3 p,vec3 d,out float h){h=clamp(p.y-gi(p.xz,2.).a,.35,60.);vec2 q=p.xz+d.xz*h*.8;float l=clamp(log2(h*1.5),.5,7.),e=exp2(l)*.43;
+ return (gi(q+vec2(e,e*.4),l).rgb+gi(q+vec2(-e*.4,e),l).rgb+gi(q-vec2(e,e*.4),l).rgb+gi(q+vec2(e*.4,-e),l).rgb)*.15+gi(q,min(l+2.,7.5)).rgb*.40;}
 varying vec3 vWp;uniform float uFlood;uniform sampler2D uRefl;uniform mat4 uRM;uniform float uRO;
 uniform highp sampler3D uN;float wn(vec3 x){return texture(uN,x/32.).r;}
 float gW;
@@ -116,6 +120,8 @@ ${POSE}`:'')+s.vertexShader.replace('#include <project_vertex>',`#include <proje
  {vec3 sp=-vViewPosition,sx=dFdx(sp),sy=dFdy(sp),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec3 gr=sign(dt)*(dFdx(gB)*r1+dFdy(gB)*r2);normal=normalize(abs(dt)*normal-gr+normal*1e-12);}`);
  f=f.replace('#include <aomap_fragment>',`float bs=mix(.30,1.,bao);
  reflectedLight.indirectDiffuse*=bao*mix(vec3(1.),vec3(1.14,1.,.82),1.-bao);reflectedLight.indirectSpecular*=bao*bs;
+ if(uGIk>0.){vec3 bN=inverseTransformDirection(normal,viewMatrix),bR=reflect(normalize(vWp-cameraPosition),bN);float bh;vec3 B=giUp(vWp,bN,bh)*uGIk*mix(.50,.40,bao);
+  reflectedLight.indirectDiffuse+=B*(.56-.5*bN.y)*BRDF_Lambert(material.diffuseContribution);reflectedLight.indirectSpecular+=B*RECIPROCAL_PI*material.specularColorBlended*smoothstep(.35,-.75,bR.y)*mix(.8,1.,bao);}
  ${o.person?'if(vPc.x<.5||abs(vPc.x-12.)<.5){reflectedLight.directDiffuse*=vec3(1.06,.98,.95);reflectedLight.indirectDiffuse*=vec3(1.16,1.,.93);}':''}reflectedLight.directDiffuse*=mix(.55,1.,bao);reflectedLight.directSpecular*=bs;
  ${o.flood?`if(uFlood>.01){vec3 wN=inverseTransformDirection(normal,viewMatrix),wV=normalize(cameraPosition-vWp),E=vec3(0.),Sp=vec3(0.);float sh=mix(60.,6.,clamp(roughnessFactor,0.,1.));
   // projectors: a ring aimed up at the stupa, and small ones on the pavement in front of everything else
@@ -142,7 +148,7 @@ ${POSE}`:'')+s.vertexShader.replace('#include <project_vertex>',`#include <proje
  #if NUM_DIR_LIGHTS>0
  {vec3 L=directionalLights[0].direction,V=normalize(vViewPosition);reflectedLight.directSpecular*=.30*bao;reflectedLight.indirectSpecular*=.35*bao;reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.45,1.55,.42)*directionalLights[0].color*.3183*bao*(.40*max(0.,dot(-normal,L)*.8+.2)+.40*pow(max(0.,dot(V,-L)),3.));}
  #endif`);}
- s.fragmentShader=f;};m.customProgramCacheKey=()=>'c14'+JSON.stringify(o);return m;};
+ s.fragmentShader=f;};m.customProgramCacheKey=()=>'c15'+JSON.stringify(o);return m;};
 // rows of writing cast on the bell and cut in the slabs: the opening lines of homage, repeated
 function script(rows,w,h,size){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),T='နမော တဿ ဘဂဝတော အရဟတော သမ္မာသမ္ဗုဒ္ဓဿ ။ ဗုဒ္ဓံ သရဏံ ဂစ္ဆာမိ ။ ဓမ္မံ သရဏံ ဂစ္ဆာမိ ။ သံဃံ သရဏံ ဂစ္ဆာမိ ။ ';g.fillStyle='#000';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.strokeStyle='#777';g.textBaseline='middle';const q=h/rows;g.font=`500 ${Math.min(size,q*.58)}px "Noto Sans Myanmar","Myanmar Text",Padauk,sans-serif`;
   for(let i=0;i<rows;i++){g.fillText(T.repeat(4),-i*137%900,q*(i+.52));g.beginPath();g.moveTo(0,q*i);g.lineTo(w,q*i);g.stroke();}const x=new THREE.CanvasTexture(c);x.wrapS=x.wrapT=THREE.RepeatWrapping;x.anisotropy=8;return x;}
@@ -181,6 +187,6 @@ export function makeMaterials(R,manager,mobile){
     cR:col(0xb3261e),cY:col(0xe6a817),cG:col(0x2c7a3f),cB:col(0x2b5fa0),cP:col(0xc95b93),cW:col(0xf0ece2),cO:col(0xd8641c)};
   M.fretw.map=null;const fa=t('fret_c.webp',0);fa.wrapT=THREE.ClampToEdgeWrapping;
   // white cresting reuses the flame alpha without its gold
-  const o0=M.fretw.onBeforeCompile;M.fretw.map=fretC;M.fretw.normalMap=fretN;M.fretw.alphaTest=.45;M.fretw.onBeforeCompile=s=>{o0(s);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','diffuseColor.a*=texture2D(map,vMapUv).a;');};M.fretw.customProgramCacheKey=()=>'baow3';
+  const o0=M.fretw.onBeforeCompile;M.fretw.map=fretC;M.fretw.normalMap=fretN;M.fretw.alphaTest=.45;M.fretw.onBeforeCompile=s=>{o0(s);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','diffuseColor.a*=texture2D(map,vMapUv).a;');};M.fretw.customProgramCacheKey=()=>'baow4';
   M.grass.color.setRGB(1.35,1.3,1.1);M.wood.color.setRGB(2.1,1.8,1.6);M.leaf.color.setRGB(1.9,1.85,1.7);M.palmcard.color.setRGB(1.35,1.3,1.25);for(const[k,m]of Object.entries(M))m.name=k;return M;
 }
